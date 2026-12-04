@@ -45,17 +45,17 @@
     @endphp
 
     <!-- Navigation Bar -->
-    <header class="sticky top-0 z-50 backdrop-blur-md bg-white/80 dark:bg-slate-900/80 border-b border-slate-200/50 dark:border-slate-800/50 transition-colors">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-            <a href="/" class="flex items-center gap-3 group">
+    <header class="sticky top-0 z-50 backdrop-blur-md bg-white/85 dark:bg-slate-900/90 border-b border-slate-200/60 dark:border-slate-800/70 transition-colors">
+        <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
+            <a href="/" class="flex items-center gap-2 sm:gap-3 group min-w-0 flex-1 sm:flex-initial">
                 @if($logoUrl)
-                    <img src="{{ $logoUrl }}" alt="Logo {{ $pondokName }}" class="h-11 sm:h-12 max-h-12 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-sm flex-shrink-0" style="max-height: 48px; width: auto;">
+                    <img src="{{ $logoUrl }}" alt="Logo {{ $pondokName }}" class="h-9 sm:h-12 max-h-12 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-sm flex-shrink-0" style="max-height: 44px; width: auto;">
                 @else
-                    <span class="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-emerald-500/20">F</span>
+                    <span class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-emerald-600 flex items-center justify-center text-white font-extrabold text-base sm:text-xl shadow-md shadow-emerald-500/20 flex-shrink-0">F</span>
                 @endif
-                <div class="flex flex-col">
-                    <span class="font-extrabold text-base sm:text-lg tracking-tight text-slate-950 dark:text-white uppercase leading-tight font-serif-display">{{ $pondokName }}</span>
-                    <span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 tracking-wider uppercase">Jejeran Bantul</span>
+                <div class="flex flex-col min-w-0">
+                    <span class="font-extrabold text-sm sm:text-lg tracking-tight text-slate-950 dark:text-white uppercase leading-tight font-serif-display truncate">{{ $pondokName }}</span>
+                    <span class="text-[9px] sm:text-[10px] font-bold text-emerald-600 dark:text-emerald-400 tracking-wider uppercase truncate">Jejeran Bantul</span>
                 </div>
             </a>
             
@@ -70,21 +70,23 @@
                 <a href="/#kontak" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Kontak</a>
             </nav>
 
-            <div class="flex items-center gap-2.5 sm:gap-3">
-                <a href="{{ route('koperasi.public-catalog') }}" class="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-bold">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                    <span>Katalog</span>
-                </a>
+            <div class="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
+                @if(!request()->routeIs('koperasi.public-catalog'))
+                    <a href="{{ route('koperasi.public-catalog') }}" class="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[11px] font-bold whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                        <span>Katalog</span>
+                    </a>
+                @endif
                 <!-- Theme Toggle -->
-                <button id="theme-toggle" type="button" class="text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-200 dark:focus:ring-slate-700 rounded-lg text-sm p-2 transition-colors">
+                <button id="theme-toggle" type="button" class="text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-200 dark:focus:ring-slate-700 rounded-xl text-sm p-2 transition-colors flex-shrink-0 cursor-pointer" title="Ganti Tema">
                     <svg id="theme-toggle-dark-icon" class="hidden w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
                     <svg id="theme-toggle-light-icon" class="hidden w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.46 5.05l-.707-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1z" fill-rule="evenodd" clip-rule="evenodd"></path></svg>
                 </button>
                 
                 @auth
-                    <a href="/dashboard" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-500/20">Dashboard</a>
+                    <a href="/dashboard" class="px-3 sm:px-4 py-1.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-500/20 whitespace-nowrap">Dashboard</a>
                 @else
-                    <a href="/login" class="px-4 py-2 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-white rounded-xl text-xs font-bold transition-all">Masuk</a>
+                    <a href="/login" class="px-3 sm:px-4 py-1.5 sm:py-2 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-white rounded-xl text-xs font-bold transition-all whitespace-nowrap">Masuk</a>
                 @endauth
             </div>
         </div>

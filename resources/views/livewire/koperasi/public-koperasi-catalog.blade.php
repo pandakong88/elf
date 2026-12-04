@@ -93,25 +93,25 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
             <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                 <button type="button" wire:click="switchTab('catalog')"
-                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'catalog' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs' : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border sm:border-0 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/60' }}">
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'catalog' ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20' : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
                     <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
                     </svg>
                     <span class="truncate">Katalog Kitab</span>
-                    <span class="px-1.5 py-0.5 rounded-md text-[10px] sm:text-[11px] font-extrabold {{ $activeTab === 'catalog' ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400' }}">
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] sm:text-[11px] font-extrabold {{ $activeTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300' }}">
                         {{ $totalActiveCatalog }}
                     </span>
                 </button>
 
                 <button type="button" wire:click="switchTab('my_orders')"
-                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'my_orders' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs' : 'bg-white sm:bg-transparent dark:bg-slate-900 sm:dark:bg-transparent border sm:border-0 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/60' }}">
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'my_orders' ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20' : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
                     <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                     </svg>
                     <span class="truncate">Pesanan Saya</span>
                     @auth
                         @if(($myTotalOrdersCount ?? count($myOrders)) > 0)
-                            <span class="px-1.5 py-0.5 rounded-md text-[10px] sm:text-[11px] font-extrabold {{ $activeTab === 'my_orders' ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900' : ($myUnpaidTotal > 0 ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400') }}">
+                            <span class="px-1.5 py-0.5 rounded-md text-[10px] sm:text-[11px] font-extrabold {{ $activeTab === 'my_orders' ? 'bg-white/20 text-white' : ($myUnpaidTotal > 0 ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300') }}">
                                 {{ $myTotalOrdersCount ?? count($myOrders) }}
                             </span>
                         @endif
@@ -681,9 +681,9 @@
                                 $isStActive = $myOrderStatusFilter === $stTab['key'];
                             @endphp
                             <button type="button" wire:click="$set('myOrderStatusFilter', '{{ $stTab['key'] }}')"
-                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex-shrink-0 {{ $isStActive ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70' }}">
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex-shrink-0 {{ $isStActive ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70' }}">
                                 <span>{{ $stTab['label'] }}</span>
-                                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold {{ $isStActive ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900' : $stTab['badge'] }}">
+                                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold {{ $isStActive ? 'bg-white/20 text-white' : $stTab['badge'] }}">
                                     {{ $stTab['count'] }}
                                 </span>
                             </button>
