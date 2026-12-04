@@ -60,14 +60,21 @@
             </a>
             
             <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600 dark:text-slate-400">
-                <a href="#profil" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Profil</a>
-                <a href="#visi-misi" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Visi & Misi</a>
-                <a href="#kegiatan" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Kegiatan</a>
-                <a href="#pendaftaran" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Pendaftaran</a>
-                <a href="#kontak" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Kontak</a>
+                <a href="/#profil" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Profil</a>
+                <a href="/#visi-misi" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Visi & Misi</a>
+                <a href="/#kegiatan" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Kegiatan</a>
+                <a href="{{ route('koperasi.public-catalog') }}" class="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold hover:text-emerald-500 transition-colors">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    <span>Katalog Kitab</span>
+                </a>
+                <a href="/#kontak" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">Kontak</a>
             </nav>
 
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2.5 sm:gap-3">
+                <a href="{{ route('koperasi.public-catalog') }}" class="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-bold">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    <span>Katalog</span>
+                </a>
                 <!-- Theme Toggle -->
                 <button id="theme-toggle" type="button" class="text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-200 dark:focus:ring-slate-700 rounded-lg text-sm p-2 transition-colors">
                     <svg id="theme-toggle-dark-icon" class="hidden w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
@@ -179,6 +186,40 @@
             </div>
         </div>
     </footer>
+
+    <!-- Global Toast Notification Container for Guest Pages -->
+    <div x-data="{
+            toasts: [],
+            nextId: 0,
+            init() {
+                window.addEventListener('toast-show', (e) => this.show(e.detail[0] || e.detail));
+                window.addEventListener('app-toast', (e) => this.show(e.detail));
+            },
+            show(p) {
+                if (!p) return;
+                const id = ++this.nextId;
+                this.toasts.unshift({ id, type: p.type || 'info', title: p.title || null, message: p.message || '' });
+                setTimeout(() => { this.toasts = this.toasts.filter(t => t.id !== id); }, p.duration || 4000);
+            }
+        }"
+        x-init="init()"
+        class="fixed top-20 right-4 z-[9999] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
+        <template x-for="t in toasts" :key="t.id">
+            <div class="pointer-events-auto p-3.5 rounded-2xl shadow-2xl border backdrop-blur-md text-xs font-semibold flex items-start justify-between gap-2"
+                :class="{
+                    'bg-emerald-950/95 border-emerald-600/60 text-emerald-100': t.type === 'success',
+                    'bg-rose-950/95 border-rose-600/60 text-rose-100': t.type === 'error',
+                    'bg-amber-950/95 border-amber-600/60 text-amber-100': t.type === 'warning',
+                    'bg-slate-900/95 border-slate-700 text-slate-100': t.type === 'info'
+                }">
+                <div>
+                    <p x-show="t.title" x-text="t.title" class="font-extrabold mb-0.5"></p>
+                    <p x-text="t.message"></p>
+                </div>
+                <button type="button" @click="toasts = toasts.filter(x => x.id !== t.id)" class="opacity-60 hover:opacity-100">✕</button>
+            </div>
+        </template>
+    </div>
 
     <!-- Livewire Scripts -->
     @livewireScripts

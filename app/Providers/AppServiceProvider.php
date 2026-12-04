@@ -23,8 +23,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Paksa HTTPS jika di production atau jika APP_URL menggunakan https
-        if ($this->app->environment('production') || str_starts_with(config('app.url', ''), 'https://')) {
+        // Paksa HTTPS jika di production atau jika APP_URL menggunakan https (kecuali saat diakses via localhost)
+        $isLocalhost = in_array(request()->getHost(), ['localhost', '127.0.0.1', '::1'], true);
+
+        if (! $isLocalhost && ($this->app->environment('production') || str_starts_with(config('app.url', ''), 'https://'))) {
             URL::forceScheme('https');
         }
 

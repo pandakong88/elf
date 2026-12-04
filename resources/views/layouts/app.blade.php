@@ -300,6 +300,35 @@
                     @endif
                 @endif
 
+                @if(auth()->user()->hasAnyRole(['super-admin', 'pengasuh', 'manajemen', 'pengurus-koperasi', 'admin-koperasi', 'pemesan-koperasi']) || auth()->user()->can('view-produk') || auth()->user()->can('manage-produk') || auth()->user()->can('manage-stok') || auth()->user()->can('create-penjualan') || auth()->user()->can('order-koperasi'))
+                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Koperasi Pondok</div>
+                    @if(auth()->user()->hasAnyRole(['super-admin', 'pengasuh', 'manajemen', 'pengurus-koperasi', 'admin-koperasi']) || auth()->user()->can('view-produk') || auth()->user()->can('manage-produk') || auth()->user()->can('manage-stok') || auth()->user()->can('create-penjualan'))
+                        <a href="{{ route('koperasi.index') }}" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('koperasi.index') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <div class="flex items-center gap-3">
+                                <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                                <span>Manajemen Koperasi</span>
+                            </div>
+                            @php
+                                $lowOrOutKitabCount = \Illuminate\Support\Facades\Schema::hasTable('koperasi_products')
+                                    ? \App\Modules\Koperasi\Models\KoperasiProduct::where('is_active', true)->whereColumn('stock', '<=', 'min_stock_alert')->count()
+                                    : 0;
+                            @endphp
+                            @if($lowOrOutKitabCount > 0)
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 shadow-xs" title="{{ $lowOrOutKitabCount }} kitab stoknya menipis/habis">
+                                    {{ $lowOrOutKitabCount }}
+                                </span>
+                            @endif
+                        </a>
+                    @endif
+                    <a href="{{ route('koperasi.public-catalog') }}" target="_blank" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all text-slate-300">
+                        <div class="flex items-center gap-3">
+                            <svg class="w-5 h-5 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                            <span>Katalog &amp; Pesan Kitab</span>
+                        </div>
+                        <span class="text-[10px] font-bold text-teal-400 bg-teal-500/15 px-1.5 py-0.5 rounded border border-teal-500/30">Web</span>
+                    </a>
+                @endif
+
 
 
                 @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('manajemen') || auth()->user()->can('manage-roles'))

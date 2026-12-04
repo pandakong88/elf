@@ -26,6 +26,9 @@ Route::get('/portal-wali', \App\Livewire\WaliPortal\SantriSearch::class)->name('
 Route::get('/portal-wali/{personId}', \App\Livewire\WaliPortal\DashboardTagihan::class)->name('portal-wali.dashboard');
 Route::get('/portal-wali/payment/return', \App\Livewire\WaliPortal\StatusPembayaran::class)->name('portal-wali.payment.return');
 
+// Public Katalog Kitab Koperasi (Bisa dilihat publik, Checkout resmi khusus akun login)
+Route::get('/katalog-kitab', \App\Livewire\Koperasi\PublicKoperasiCatalog::class)->name('koperasi.public-catalog');
+
 // ─── Payment Gateway Webhooks ────────────────────────────────────────────────
 // Webhook callback dari DOKU — publik, tanpa auth, tanpa CSRF
 Route::post('/payment/doku/notification', [\App\Http\Controllers\DokuNotificationController::class, 'handle'])
@@ -135,6 +138,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/keuangan/majek', \App\Livewire\Keuangan\MajekManager::class)->name('keuangan.majek');
     Route::get('/keuangan/tarif-pendaftaran', \App\Livewire\Keuangan\RegistrationTariffManager::class)->name('keuangan.tarif-pendaftaran');
     Route::get('/keuangan/pinjaman-santri', \App\Livewire\Keuangan\PinjamanSantriManager::class)->name('keuangan.pinjaman-santri');
+
+    // Koperasi Kitab Pages
+    Route::get('/koperasi', \App\Livewire\Koperasi\KoperasiCatalogManager::class)->name('koperasi.index');
+    Route::get('/koperasi/nota/{orderNo}', [\App\Http\Controllers\KoperasiReceiptController::class, 'show'])->name('koperasi.nota');
 
     // Rekonsiliasi & Settlement Reports (PDF & Excel)
     Route::get('/keuangan/settlement/pdf', [\App\Http\Controllers\SettlementReportController::class, 'downloadSettlementPdf'])->name('keuangan.settlement.pdf');
