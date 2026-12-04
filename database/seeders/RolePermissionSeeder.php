@@ -72,6 +72,7 @@ class RolePermissionSeeder extends Seeder
             'manage-stok',
             'view-penjualan',
             'create-penjualan',
+            'order-koperasi',
             'manage-supplier',
 
             // Workflow
@@ -105,6 +106,8 @@ class RolePermissionSeeder extends Seeder
             'sekretaris-putra',
             'sekretaris-putri',
             'pengurus-koperasi',
+            'admin-koperasi',
+            'pemesan-koperasi',
             'wali-santri',
             'admin-data',
         ];
@@ -193,9 +196,18 @@ class RolePermissionSeeder extends Seeder
             'change-enrollment-status', 'change-presence-status',
         ]);
 
-        // pengurus-koperasi:
+        // pengurus-koperasi & admin-koperasi:
         $roleInstances['pengurus-koperasi']->syncPermissions([
-            'view-produk', 'manage-produk', 'manage-stok', 'view-penjualan', 'create-penjualan', 'manage-supplier'
+            'view-produk', 'manage-produk', 'manage-stok', 'view-penjualan', 'create-penjualan', 'order-koperasi', 'manage-supplier'
+        ]);
+        $roleInstances['admin-koperasi']->syncPermissions([
+            'view-produk', 'manage-produk', 'manage-stok', 'view-penjualan', 'create-penjualan', 'order-koperasi', 'manage-supplier'
+        ]);
+
+        // pemesan-koperasi (koordinator santri putri / ketua kelas / pemesan kitab):
+        // Hanya boleh memesan lewat Katalog Publik (/katalog-kitab) & melihat pesanannya sendiri (TIDAK bisa masuk /koperasi)
+        $roleInstances['pemesan-koperasi']->syncPermissions([
+            'order-koperasi'
         ]);
 
         // wali-santri:

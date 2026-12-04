@@ -175,89 +175,114 @@
                     <span>Dasbor</span>
                 </a>
 
-                <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Kepengurusan</div>
+                @php
+                    $canSeeAsramaKelas = auth()->user()->canAny(['manage-asrama', 'manage-kamar', 'manage-kelas', 'view-any-kelas']);
+                    $canSeeMasterSantri = auth()->user()->can('view-any-santri');
+                    $canSeeKenaikanKelas = auth()->user()->canAny(['manage-kelas', 'execute-kenaikan-kelas']);
+                    $canSeeKepengurusanSection = $canSeeAsramaKelas
+                        || $canSeeMasterSantri
+                        || $canSeeKenaikanKelas
+                        || auth()->user()->canAny(['view-perizinan', 'view-pelanggaran', 'manage-kegiatan', 'manage-sensus']);
+                @endphp
 
-                <!-- Pusat Kendali Asrama & Kelas (Unified Control Center) -->
-                <a href="{{ route('kepengasuhan.asrama-kelas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.asrama-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                    <span>Pusat Kendali Asrama &amp; Kelas</span>
-                </a>
+                @if($canSeeKepengurusanSection)
+                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Kepengurusan</div>
 
-                <!-- Data Santri Master (Tabel Semua Santri: Mukim, Laju, Boyong) -->
-                <a href="{{ route('kepengasuhan.peta-santri') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.peta-santri*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                    <span>Data Santri (Master Tabel)</span>
-                </a>
+                    @if($canSeeAsramaKelas)
+                        <!-- Pusat Kendali Asrama & Kelas (Unified Control Center) -->
+                        <a href="{{ route('kepengasuhan.asrama-kelas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.asrama-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                            <span>Pusat Kendali Asrama &amp; Kelas</span>
+                        </a>
+                    @endif
 
-                <!-- Wizard Kenaikan & Kelulusan Kelas Massal -->
-                <a href="{{ route('madrasah.kenaikan-kelas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('madrasah.kenaikan-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
-                    <span>Wizard Kenaikan Kelas</span>
-                </a>
+                    @if($canSeeMasterSantri)
+                        <!-- Data Santri Master (Tabel Semua Santri: Mukim, Laju, Boyong) -->
+                        <a href="{{ route('kepengasuhan.peta-santri') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.peta-santri*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                            <span>Data Santri (Master Tabel)</span>
+                        </a>
+                    @endif
 
-                <!-- Perizinan -->
-                @can('view-perizinan')
-                    <a href="{{ route('kepengasuhan.perizinan') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.perizinan') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                        <span>Perizinan Santri</span>
-                    </a>
-                @endcan
+                    @if($canSeeKenaikanKelas)
+                        <!-- Wizard Kenaikan & Kelulusan Kelas Massal -->
+                        <a href="{{ route('madrasah.kenaikan-kelas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('madrasah.kenaikan-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                            <span>Wizard Kenaikan Kelas</span>
+                        </a>
+                    @endif
 
-                <!-- Pelanggaran -->
-                @can('view-pelanggaran')
-                    <a href="{{ route('kepengasuhan.violations') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.violations') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                        <span>Buku Pelanggaran</span>
-                    </a>
-                @endcan
+                    <!-- Perizinan -->
+                    @can('view-perizinan')
+                        <a href="{{ route('kepengasuhan.perizinan') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.perizinan') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <span>Perizinan Santri</span>
+                        </a>
+                    @endcan
 
-                <!-- Kegiatan -->
-                @can('manage-kegiatan')
-                    <a href="{{ route('kepengasuhan.activities') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.activities') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                        <span>Absensi Kegiatan</span>
-                    </a>
-                @endcan
+                    <!-- Pelanggaran -->
+                    @can('view-pelanggaran')
+                        <a href="{{ route('kepengasuhan.violations') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.violations') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                            <span>Buku Pelanggaran</span>
+                        </a>
+                    @endcan
 
-                {{-- Sensus Bulanan --}}
-                @can('manage-sensus')
-                    <a href="{{ route('kepengasuhan.wali-saudara') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.wali-saudara') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                        <span>Wali &amp; Saudara</span>
-                    </a>
-                @endcan
+                    <!-- Kegiatan -->
+                    @can('manage-kegiatan')
+                        <a href="{{ route('kepengasuhan.activities') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.activities') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            <span>Absensi Kegiatan</span>
+                        </a>
+                    @endcan
 
-                <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Sensus</div>
-
-                @if(auth()->user()->can('manage-sensus-v3') || auth()->user()->can('input-census-v3') || auth()->user()->can('manage-kamar'))
-                    <!-- Papan Mutasi Santri (Live 24/7) -->
-                    <a href="{{ route('kepengasuhan.papan-mutasi') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-mutasi*') ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 font-medium' : '' }}">
-                        <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-                        <span class="flex-1">Papan Mutasi Santri</span>
-                        <span class="text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded border border-indigo-500/30">Live</span>
-                    </a>
-
-                    <!-- Papan Denah & Lemari Kamar (Live 24/7) -->
-                    <a href="{{ route('kepengasuhan.papan-fasilitas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-fasilitas*') ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30 font-medium' : '' }}">
-                        <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                        <span class="flex-1">Denah Lemari Kamar</span>
-                        <span class="text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/30">Live</span>
-                    </a>
-
-                    <!-- Pusat Kendali Sensus -->
-                    <a href="{{ route('sensus.campaigns') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ (request()->routeIs('sensus.campaigns*') || request()->routeIs('sensus.mutasi*') || request()->routeIs('sensus.fasilitas*') || request()->routeIs('sensus.input*') || request()->routeIs('sensus.review*')) ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-                        <span>Pusat Kendali Sensus</span>
-                    </a>
+                    {{-- Sensus Bulanan --}}
+                    @can('manage-sensus')
+                        <a href="{{ route('kepengasuhan.wali-saudara') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.wali-saudara') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                            <span>Wali &amp; Saudara</span>
+                        </a>
+                    @endcan
                 @endif
 
-                @can('manage-census-template')
-                    <!-- Template Sensus -->
-                    <a href="{{ route('sensus.templates') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('sensus.templates*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                        <span>Template Sensus</span>
-                    </a>
-                @endcan
+                @php
+                    $canSeeSensusCore = auth()->user()->canAny(['manage-sensus-v3', 'input-census-v3', 'manage-kamar']);
+                    $canSeeSensusTemplate = auth()->user()->can('manage-census-template');
+                @endphp
+
+                @if($canSeeSensusCore || $canSeeSensusTemplate)
+                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Sensus</div>
+
+                    @if($canSeeSensusCore)
+                        <!-- Papan Mutasi Santri (Live 24/7) -->
+                        <a href="{{ route('kepengasuhan.papan-mutasi') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-mutasi*') ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 font-medium' : '' }}">
+                            <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                            <span class="flex-1">Papan Mutasi Santri</span>
+                            <span class="text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded border border-indigo-500/30">Live</span>
+                        </a>
+
+                        <!-- Papan Denah & Lemari Kamar (Live 24/7) -->
+                        <a href="{{ route('kepengasuhan.papan-fasilitas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-fasilitas*') ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30 font-medium' : '' }}">
+                            <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                            <span class="flex-1">Denah Lemari Kamar</span>
+                            <span class="text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/30">Live</span>
+                        </a>
+
+                        <!-- Pusat Kendali Sensus -->
+                        <a href="{{ route('sensus.campaigns') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ (request()->routeIs('sensus.campaigns*') || request()->routeIs('sensus.mutasi*') || request()->routeIs('sensus.fasilitas*') || request()->routeIs('sensus.input*') || request()->routeIs('sensus.review*')) ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                            <span>Pusat Kendali Sensus</span>
+                        </a>
+                    @endif
+
+                    @if($canSeeSensusTemplate)
+                        <!-- Template Sensus -->
+                        <a href="{{ route('sensus.templates') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('sensus.templates*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            <span>Template Sensus</span>
+                        </a>
+                    @endif
+                @endif
 
                 @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('bendahara-pondok') || auth()->user()->hasRole('bendahara-unit') || auth()->user()->hasRole('bendahara-putra') || auth()->user()->hasRole('bendahara-putri') || auth()->user()->hasRole('manajemen') || auth()->user()->can('view-tagihan') || auth()->user()->can('record-pembayaran') || auth()->user()->can('manage-billing-config') || auth()->user()->can('view-pinjaman-santri') || auth()->user()->can('manage-pinjaman-santri'))
                     <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Keuangan</div>
@@ -296,6 +321,43 @@
                                     {{ $unpaidLoansCount }}
                                 </span>
                             @endif
+                        </a>
+                    @endif
+                @endif
+
+                @php
+                    $canSeeKoperasiAdmin = auth()->user()->canAny(['view-produk', 'manage-produk', 'manage-stok', 'view-penjualan', 'create-penjualan', 'manage-supplier']);
+                    $canSeeKoperasiCatalog = auth()->user()->canAny(['order-koperasi', 'view-produk', 'manage-produk', 'create-penjualan']);
+                @endphp
+                @if($canSeeKoperasiAdmin || $canSeeKoperasiCatalog)
+                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Koperasi Pondok</div>
+                    @if($canSeeKoperasiAdmin)
+                        <a href="{{ route('koperasi.index') }}" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('koperasi.index') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <div class="flex items-center gap-3">
+                                <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                                <span>Manajemen Koperasi</span>
+                            </div>
+                            @if(auth()->user()->canAny(['manage-produk', 'manage-stok']))
+                                @php
+                                    $lowOrOutKitabCount = \Illuminate\Support\Facades\Schema::hasTable('koperasi_products')
+                                        ? \App\Modules\Koperasi\Models\KoperasiProduct::where('is_active', true)->whereColumn('stock', '<=', 'min_stock_alert')->count()
+                                        : 0;
+                                @endphp
+                                @if($lowOrOutKitabCount > 0)
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 shadow-xs" title="{{ $lowOrOutKitabCount }} kitab stoknya menipis/habis">
+                                        {{ $lowOrOutKitabCount }}
+                                    </span>
+                                @endif
+                            @endif
+                        </a>
+                    @endif
+                    @if($canSeeKoperasiCatalog)
+                        <a href="{{ route('koperasi.public-catalog') }}" target="_blank" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all text-slate-300">
+                            <div class="flex items-center gap-3">
+                                <svg class="w-5 h-5 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                                <span>Katalog &amp; Pesan Kitab</span>
+                            </div>
+                            <span class="text-[10px] font-bold text-teal-400 bg-teal-500/15 px-1.5 py-0.5 rounded border border-teal-500/30">Web</span>
                         </a>
                     @endif
                 @endif
@@ -411,8 +473,7 @@
     {{-- ====================================================== --}}
     <div
         x-data="toastManager()"
-        x-init="init()"
-        class="fixed bottom-6 right-6 z-[9999] flex flex-col-reverse gap-3 pointer-events-none"
+        class="fixed bottom-4 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-[9999] flex flex-col-reverse items-center sm:items-end gap-2.5 pointer-events-none"
         aria-live="polite"
         aria-atomic="false"
     >

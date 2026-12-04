@@ -89,6 +89,12 @@ class PetaSantriManager extends Component
 
     public function mount(): void
     {
+        abort_unless(
+            auth()->check() && auth()->user()->can('view-any-santri'),
+            403,
+            'Anda tidak memiliki hak akses untuk melihat Data Master Santri.'
+        );
+
         $currentYear = (int) now()->format('Y');
         $this->academicYear = $currentYear . '/' . ($currentYear + 1);
 

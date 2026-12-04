@@ -37,6 +37,12 @@ class PromotionWizard extends Component
 
     public function mount(): void
     {
+        abort_unless(
+            auth()->check() && auth()->user()->canAny(['manage-kelas', 'execute-kenaikan-kelas']),
+            403,
+            'Anda tidak memiliki hak akses untuk membuka Wizard Kenaikan Kelas.'
+        );
+
         $currentYear = (int) now()->format('Y');
         $this->fromAcademicYear = ($currentYear - 1) . '/' . $currentYear;
         $this->toAcademicYear   = $currentYear . '/' . ($currentYear + 1);

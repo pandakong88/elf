@@ -353,6 +353,12 @@ class PusatKendaliAsramaKelas extends Component
 
     public function mount(): void
     {
+        abort_unless(
+            auth()->check() && auth()->user()->canAny(['manage-asrama', 'manage-kamar', 'manage-kelas', 'view-any-kelas']),
+            403,
+            'Anda tidak memiliki hak akses untuk membuka Pusat Kendali Asrama & Kelas.'
+        );
+
         $currentYear = (int) now()->format('Y');
         $this->formAcademicYear = $currentYear . '/' . ($currentYear + 1);
 
