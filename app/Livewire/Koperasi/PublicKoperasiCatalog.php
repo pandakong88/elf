@@ -214,9 +214,7 @@ class PublicKoperasiCatalog extends Component
 
         $deficit = max(0, $newQty - max(0, (int) $product->stock));
         if ($deficit > 0) {
-            $this->toastInfo("'{$product->name}' ({$newQty} {$product->unit}) masuk keranjang. Catatan: {$deficit} {$product->unit} akan diproses sebagai Pre-Order Cetak.");
-        } else {
-            $this->toastSuccess("'{$product->name}' ({$newQty} {$product->unit}) ditambahkan ke keranjang pesanan.");
+            $this->toastInfo("Info Pre-Order: {$deficit} {$product->unit} '{$product->name}' masuk antrean cetak.", null, 2800);
         }
     }
 
@@ -253,7 +251,6 @@ class PublicKoperasiCatalog extends Component
     {
         unset($this->cart[$productId]);
         $this->persistCart();
-        $this->toastInfo('Kitab dihapus dari keranjang.');
     }
 
     public function openCartDrawer(int $step = 1): void

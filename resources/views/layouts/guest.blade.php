@@ -189,36 +189,70 @@
         </div>
     </footer>
 
-    <!-- Global Toast Notification Container for Guest Pages -->
+    <!-- Global Toast Notification Container for Guest Pages (Compact & Mobile-Friendly) -->
     <div x-data="{
             toasts: [],
             nextId: 0,
+            timers: {},
             init() {
                 window.addEventListener('toast-show', (e) => this.show(e.detail[0] || e.detail));
                 window.addEventListener('app-toast', (e) => this.show(e.detail));
             },
+            dismiss(id) {
+                if (this.timers[id]) {
+                    clearTimeout(this.timers[id]);
+                    delete this.timers[id];
+                }
+                this.toasts = this.toasts.filter(t => t.id !== id);
+            },
             show(p) {
-                if (!p) return;
+                if (!p || !p.message) return;
+                const type = p.type || 'info';
                 const id = ++this.nextId;
-                this.toasts.unshift({ id, type: p.type || 'info', title: p.title || null, message: p.message || '' });
-                setTimeout(() => { this.toasts = this.toasts.filter(t => t.id !== id); }, p.duration || 4000);
+                const defaultDuration = (type === 'error' || type === 'warning') ? 4000 : 2400;
+                const duration = Math.min(p.duration || defaultDuration, (type === 'error' || type === 'warning') ? 5000 : 2800);
+
+                // Bersihkan toast sebelumnya agar tidak menumpuk & menutupi layar HP
+                Object.keys(this.timers).forEach(k => { clearTimeout(this.timers[k]); delete this.timers[k]; });
+                this.toasts = [{ id, type, title: p.title || null, message: p.message }];
+
+                this.timers[id] = setTimeout(() => this.dismiss(id), duration);
             }
         }"
-        x-init="init()"
-        class="fixed top-20 right-4 z-[9999] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
+        class="fixed top-[4.5rem] sm:top-20 inset-x-3 sm:inset-x-auto sm:right-4 z-[9999] flex flex-col items-center sm:items-end gap-2 sm:max-w-sm pointer-events-none">
         <template x-for="t in toasts" :key="t.id">
-            <div class="pointer-events-auto p-3.5 rounded-2xl shadow-2xl border backdrop-blur-md text-xs font-semibold flex items-start justify-between gap-2"
+            <div @click="dismiss(t.id)"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 -translate-y-2 scale-95"
+                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                x-transition:leave="transition ease-in duration-150"
+                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                x-transition:leave-end="opacity-0 -translate-y-2 scale-95"
+                class="pointer-events-auto w-full sm:w-auto sm:min-w-[280px] max-w-md px-3.5 py-2.5 rounded-2xl shadow-xl border backdrop-blur-md text-xs font-medium flex items-center justify-between gap-2.5 cursor-pointer"
                 :class="{
-                    'bg-emerald-950/95 border-emerald-600/60 text-emerald-100': t.type === 'success',
-                    'bg-rose-950/95 border-rose-600/60 text-rose-100': t.type === 'error',
-                    'bg-amber-950/95 border-amber-600/60 text-amber-100': t.type === 'warning',
-                    'bg-slate-900/95 border-slate-700 text-slate-100': t.type === 'info'
+                    'bg-emerald-950/92 border-emerald-500/40 text-emerald-50': t.type === 'success',
+                    'bg-rose-950/92 border-rose-500/40 text-rose-50': t.type === 'error',
+                    'bg-amber-950/92 border-amber-500/40 text-amber-50': t.type === 'warning',
+                    'bg-slate-900/92 border-slate-700/80 text-slate-100': t.type === 'info'
                 }">
-                <div>
-                    <p x-show="t.title" x-text="t.title" class="font-extrabold mb-0.5"></p>
-                    <p x-text="t.message"></p>
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2 h-2 rounded-full flex-shrink-0"
+                        :class="{
+                            'bg-emerald-400': t.type === 'success',
+                            'bg-rose-400': t.type === 'error',
+                            'bg-amber-400': t.type === 'warning',
+                            'bg-sky-400': t.type === 'info'
+                        }"></span>
+                    <div class="min-w-0 leading-snug">
+                        <p x-show="t.title" x-text="t.title" class="font-bold text-[11px] opacity-90"></p>
+                        <p x-text="t.message" class="line-clamp-2"></p>
+                    </div>
                 </div>
-                <button type="button" @click="toasts = toasts.filter(x => x.id !== t.id)" class="opacity-60 hover:opacity-100">✕</button>
+                <button type="button" @click.stop="dismiss(t.id)" class="p-1 rounded-lg opacity-60 hover:opacity-100 flex-shrink-0 cursor-pointer" aria-label="Tutup">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
             </div>
         </template>
     </div>

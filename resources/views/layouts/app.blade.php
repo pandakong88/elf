@@ -473,8 +473,7 @@
     {{-- ====================================================== --}}
     <div
         x-data="toastManager()"
-        x-init="init()"
-        class="fixed bottom-6 right-6 z-[9999] flex flex-col-reverse gap-3 pointer-events-none"
+        class="fixed bottom-4 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-[9999] flex flex-col-reverse items-center sm:items-end gap-2.5 pointer-events-none"
         aria-live="polite"
         aria-atomic="false"
     >

@@ -1071,10 +1071,10 @@
                         </svg>
                     </div>
                     <div class="min-w-0">
-                        <div class="flex items-center gap-2 text-xs text-slate-300">
+                        <div class="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-300 whitespace-nowrap">
                             <span class="font-bold text-white">{{ $cartTotalTitles }} Judul</span>
-                            <span>•</span>
-                            <span>{{ $cartTotalEks }} Eksemplar</span>
+                            <span class="text-slate-500">•</span>
+                            <span>{{ $cartTotalEks }} <span class="sm:hidden">Eks</span><span class="hidden sm:inline">Eksemplar</span></span>
                             @if($cartTotalDeficit > 0)
                                 <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
                                     {{ $cartTotalDeficit }} Eks Pre-Order
