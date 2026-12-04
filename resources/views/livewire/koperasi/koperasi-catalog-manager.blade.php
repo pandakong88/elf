@@ -31,9 +31,9 @@
                 </p>
             </div>
 
-            @if($canManage)
+            @if($canManage || $canManageOrders)
                 <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full lg:w-auto">
-                    @if($totalProductsCount === 0)
+                    @if($canManage && $totalProductsCount === 0)
                         <button type="button" wire:click="seedSampleKitab"
                             class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs sm:text-sm font-bold transition-all cursor-pointer">
                             <span>⚡ Muat 12 Contoh Kitab Pondok</span>
@@ -44,15 +44,19 @@
                             class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-bold transition-all">
                             <span>🌐 Katalog Publik</span>
                         </a>
-                        <button type="button" wire:click="openPosCashier"
-                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-amber-500/20 transition-all cursor-pointer">
-                            <span>⚡ Buka Kasir POS</span>
-                        </button>
-                        <button type="button" wire:click="openCreateModal"
-                            class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all cursor-pointer">
-                            <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
-                            <span>Tambah Kitab</span>
-                        </button>
+                        @if($canManageOrders)
+                            <button type="button" wire:click="openPosCashier"
+                                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-amber-500/20 transition-all cursor-pointer">
+                                <span>⚡ Buka Kasir POS</span>
+                            </button>
+                        @endif
+                        @if($canManage)
+                            <button type="button" wire:click="openCreateModal"
+                                class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all cursor-pointer">
+                                <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                                <span>Tambah Kitab</span>
+                            </button>
+                        @endif
                     </div>
                 </div>
             @endif
@@ -64,67 +68,81 @@
     {{-- ================================================================= --}}
     <div class="bg-white dark:bg-slate-900 rounded-2xl p-2 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5">
-            <button type="button" wire:click="switchTab('catalog')"
-                class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'catalog' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>📚 Katalog</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] {{ $activeTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300' }}">
-                    {{ $totalProductsCount }}
-                </span>
-            </button>
-
-            <button type="button" wire:click="switchTab('pos_orders')"
-                class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'pos_orders' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>🛒 Kasir &amp; Pesanan</span>
-                @php
-                    $posBadgeCount = $activeOrdersQueueCount + $pendingPaymentVerifyCount;
-                @endphp
-                @if($posBadgeCount > 0)
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'pos_orders' ? 'bg-white text-emerald-700' : 'bg-rose-600 text-white' }}">
-                        {{ $posBadgeCount }}
+            @if($canViewCatalog)
+                <button type="button" wire:click="switchTab('catalog')"
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'catalog' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>📚 Katalog</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] {{ $activeTab === 'catalog' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300' }}">
+                        {{ $totalProductsCount }}
                     </span>
-                @endif
-            </button>
+                </button>
+            @endif
 
-            <button type="button" wire:click="switchTab('finance_report')"
-                class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'finance_report' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>📊 Piutang &amp; Kas</span>
-                @if($unpaidReceivablesCount > 0)
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'finance_report' ? 'bg-white text-emerald-700' : 'bg-amber-500 text-slate-950' }}">
-                        {{ $unpaidReceivablesCount }}
+            @if($canViewOrders)
+                <button type="button" wire:click="switchTab('pos_orders')"
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'pos_orders' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>🛒 {{ $canManageOrders ? 'Kasir & Pesanan' : 'Daftar Pesanan' }}</span>
+                    @php
+                        $posBadgeCount = $activeOrdersQueueCount + $pendingPaymentVerifyCount;
+                    @endphp
+                    @if($posBadgeCount > 0)
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'pos_orders' ? 'bg-white text-emerald-700' : 'bg-rose-600 text-white' }}">
+                            {{ $posBadgeCount }}
+                        </span>
+                    @endif
+                </button>
+            @endif
+
+            @if($canViewFinance)
+                <button type="button" wire:click="switchTab('finance_report')"
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'finance_report' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>📊 Piutang &amp; Kas</span>
+                    @if($unpaidReceivablesCount > 0)
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'finance_report' ? 'bg-white text-emerald-700' : 'bg-amber-500 text-slate-950' }}">
+                            {{ $unpaidReceivablesCount }}
+                        </span>
+                    @endif
+                </button>
+            @endif
+
+            @if($canManageStock)
+                <button type="button" wire:click="switchTab('stock_print')"
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'stock_print' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>🖨️ Cetak &amp; Stok</span>
+                    @if($needsPrintCount > 0)
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'stock_print' ? 'bg-white text-emerald-700' : 'bg-amber-500 text-slate-950' }}">
+                            {{ $needsPrintCount }}
+                        </span>
+                    @endif
+                </button>
+            @endif
+
+            @if($canViewCatalog)
+                <button type="button" wire:click="switchTab('categories')"
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'categories' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>🏷️ Fan Ilmu</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] {{ $activeTab === 'categories' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300' }}">
+                        {{ count($masterCategories) }}
                     </span>
-                @endif
-            </button>
+                </button>
+            @endif
 
-            <button type="button" wire:click="switchTab('stock_print')"
-                class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'stock_print' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>🖨️ Cetak &amp; Stok</span>
-                @if($needsPrintCount > 0)
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'stock_print' ? 'bg-white text-emerald-700' : 'bg-amber-500 text-slate-950' }}">
-                        {{ $needsPrintCount }}
-                    </span>
-                @endif
-            </button>
+            @if($canManage)
+                <button type="button" wire:click="switchTab('bulk_import')"
+                    class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'bulk_import' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>📥 Import &amp; Foto</span>
+                </button>
+            @endif
 
-            <button type="button" wire:click="switchTab('categories')"
-                class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'categories' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>🏷️ Fan Ilmu</span>
-                <span class="px-1.5 py-0.5 rounded-full text-[10px] {{ $activeTab === 'categories' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300' }}">
-                    {{ count($masterCategories) }}
-                </span>
-            </button>
-
-            <button type="button" wire:click="switchTab('bulk_import')"
-                class="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'bulk_import' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>📥 Import &amp; Foto</span>
-            </button>
-
-            <button type="button" wire:click="switchTab('settings')"
-                class="col-span-2 sm:col-span-1 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'settings' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                <span>⚙️ Pengaturan</span>
-            </button>
+            @if($canManageSettings)
+                <button type="button" wire:click="switchTab('settings')"
+                    class="col-span-2 sm:col-span-1 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer {{ $activeTab === 'settings' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                    <span>⚙️ Pengaturan</span>
+                </button>
+            @endif
         </div>
 
-        @if($activeTab === 'catalog')
+        @if($activeTab === 'catalog' && $canViewCatalog)
             <div class="flex items-center justify-between sm:justify-end gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl w-full sm:w-auto">
                 <button type="button" wire:click="$set('viewMode', 'table')"
                     class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-center {{ $viewMode === 'table' ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white' }}">
@@ -141,7 +159,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB 1: KATALOG & STOK KITAB (KPI KHUSUS TAB KATALOG)       --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'catalog')
+    @if($activeTab === 'catalog' && $canViewCatalog)
         {{-- 4 Kartu Ringkasan Katalog (Hanya Muncul di Tab Katalog) --}}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <button type="button" wire:click="setStockFilter('all')"
@@ -357,11 +375,13 @@
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
-                                <div>
-                                    <span class="text-[10px] text-slate-400 block">Modal Cetak</span>
-                                    <span class="font-bold text-slate-600 dark:text-slate-300">Rp {{ number_format((float) $kitab->cost_price, 0, ',', '.') }}</span>
-                                </div>
+                            <div class="grid {{ $canViewCostPrice ? 'grid-cols-3' : 'grid-cols-2' }} gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
+                                @if($canViewCostPrice)
+                                    <div>
+                                        <span class="text-[10px] text-slate-400 block">Modal Cetak</span>
+                                        <span class="font-bold text-slate-600 dark:text-slate-300">Rp {{ number_format((float) $kitab->cost_price, 0, ',', '.') }}</span>
+                                    </div>
+                                @endif
                                 <div>
                                     <span class="text-[10px] text-slate-400 block">Harga Jual</span>
                                     <span class="font-black text-emerald-600 dark:text-emerald-400">Rp {{ number_format((float) $kitab->selling_price, 0, ',', '.') }}</span>
@@ -379,11 +399,18 @@
                             </div>
 
                             <div class="flex items-center justify-between gap-2 pt-1">
-                                <button type="button" wire:click="confirmToggleActive('{{ $kitab->id }}')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer {{ $kitab->is_active ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' : 'bg-slate-200 dark:bg-slate-800 text-slate-500' }}">
-                                    <span class="w-2 h-2 rounded-full {{ $kitab->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
-                                    <span>{{ $kitab->is_active ? 'Ditampilkan' : 'Disembunyikan' }}</span>
-                                </button>
+                                @if($canManage)
+                                    <button type="button" wire:click="confirmToggleActive('{{ $kitab->id }}')"
+                                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer {{ $kitab->is_active ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' : 'bg-slate-200 dark:bg-slate-800 text-slate-500' }}">
+                                        <span class="w-2 h-2 rounded-full {{ $kitab->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                                        <span>{{ $kitab->is_active ? 'Ditampilkan' : 'Disembunyikan' }}</span>
+                                    </button>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold {{ $kitab->is_active ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' : 'bg-slate-200 dark:bg-slate-800 text-slate-500' }}">
+                                        <span class="w-2 h-2 rounded-full {{ $kitab->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                                        <span>{{ $kitab->is_active ? 'Ditampilkan' : 'Disembunyikan' }}</span>
+                                    </span>
+                                @endif
 
                                 @if($canManage)
                                     <div class="flex items-center gap-2">
@@ -415,7 +442,9 @@
                             <tr class="bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-800">
                                 <th class="py-3.5 px-4">Foto, Kitab &amp; Deskripsi</th>
                                 <th class="py-3.5 px-4">Fan Ilmu</th>
-                                <th class="py-3.5 px-4 text-right">Biaya Cetak / Modal</th>
+                                @if($canViewCostPrice)
+                                    <th class="py-3.5 px-4 text-right">Biaya Cetak / Modal</th>
+                                @endif
                                 <th class="py-3.5 px-4 text-right">Harga Jual</th>
                                 <th class="py-3.5 px-4 text-center">Stok Rak</th>
                                 <th class="py-3.5 px-4 text-center">Status Katalog</th>
@@ -488,20 +517,24 @@
                                             {{ $kitab->category }}
                                         </span>
                                     </td>
-                                    <td class="py-3.5 px-4 text-right font-medium text-slate-500 dark:text-slate-400">
-                                        Rp {{ number_format((float) $kitab->cost_price, 0, ',', '.') }}
-                                    </td>
+                                    @if($canViewCostPrice)
+                                        <td class="py-3.5 px-4 text-right font-medium text-slate-500 dark:text-slate-400">
+                                            Rp {{ number_format((float) $kitab->cost_price, 0, ',', '.') }}
+                                        </td>
+                                    @endif
                                     <td class="py-3.5 px-4 text-right">
                                         <span class="font-extrabold text-slate-900 dark:text-white">
                                             Rp {{ number_format((float) $kitab->selling_price, 0, ',', '.') }}
                                         </span>
-                                        @php
-                                            $margin = (float) $kitab->selling_price - (float) $kitab->cost_price;
-                                        @endphp
-                                        @if($margin > 0 && $kitab->cost_price > 0)
-                                            <span class="block text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                                                +Rp {{ number_format($margin, 0, ',', '.') }}/{{ $kitab->unit }}
-                                            </span>
+                                        @if($canViewCostPrice)
+                                            @php
+                                                $margin = (float) $kitab->selling_price - (float) $kitab->cost_price;
+                                            @endphp
+                                            @if($margin > 0 && $kitab->cost_price > 0)
+                                                <span class="block text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                                    +Rp {{ number_format($margin, 0, ',', '.') }}/{{ $kitab->unit }}
+                                                </span>
+                                            @endif
                                         @endif
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
@@ -710,7 +743,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB BARU TAHAP 2: ANTREAN CETAK, BIAYA CETAK & KARTU STOK  --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'stock_print')
+    @if($activeTab === 'stock_print' && $canManageStock)
         <div class="space-y-6">
             {{-- 4 Kartu Ringkasan Antrean Cetak & Biaya Cetak (Grid 2x2 di HP, 4 Kolom di Desktop) --}}
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1351,7 +1384,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB 2: MASTER FAN ILMU / KATEGORI KITAB (RESPONSIF HP)     --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'categories')
+    @if($activeTab === 'categories' && $canViewCatalog)
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
             <div class="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1506,7 +1539,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB 3: IMPORT & EXPORT MASSAL (EXCEL PREVIEW & BATCH FOTO) --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'bulk_import')
+    @if($activeTab === 'bulk_import' && $canManage)
         <div class="space-y-6">
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-xs flex flex-col justify-between space-y-5">
@@ -1838,7 +1871,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB 4: PENGATURAN QRIS, REKENING & WA ADMIN KOPERASI       --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'settings')
+    @if($activeTab === 'settings' && $canManageSettings)
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-5">
                 <div>
@@ -1907,7 +1940,7 @@
                         class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
                 </div>
 
-                @if($canManage)
+                @if($canManageSettings)
                     <div class="pt-3 flex justify-end">
                         <button type="button" wire:click="saveSettings"
                             class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all cursor-pointer">
@@ -1938,7 +1971,7 @@
                         @endif
                     </div>
 
-                    @if($canManage)
+                    @if($canManageSettings)
                         <div class="mt-4 space-y-2">
                             <input type="file" wire:model="qrisUpload" accept="image/*"
                                 class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-500/15 file:text-emerald-600 hover:file:bg-emerald-500/25 cursor-pointer">
@@ -2853,7 +2886,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB TAHAP 4A: KASIR POS & ANTREAN PESANAN MASUK            --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'pos_orders')
+    @if($activeTab === 'pos_orders' && $canViewOrders)
         <div class="space-y-4 sm:space-y-5">
             {{-- 4 Kartu Ringkasan Kasir & Pesanan Masuk --}}
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -2903,27 +2936,29 @@
                     </p>
                 </button>
 
-                <button type="button"
-                    wire:click="switchPosSubTab('{{ $posSubTab === 'pos_cashier' ? 'orders_list' : 'pos_cashier' }}')"
-                    class="text-left p-3.5 sm:p-5 rounded-2xl border transition-all cursor-pointer {{ $posSubTab === 'pos_cashier' ? 'bg-emerald-600 text-white border-emerald-500 shadow-lg shadow-emerald-600/20' : 'bg-gradient-to-br from-slate-900 to-emerald-950 text-white border-emerald-500/30 hover:border-emerald-400' }}">
-                    <div class="flex items-center justify-between gap-1">
-                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Mode Loket Koperasi</span>
-                        <span class="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-white/15 text-white flex items-center justify-center text-sm sm:text-base font-bold flex-shrink-0">⚡</span>
-                    </div>
-                    <div class="mt-2 sm:mt-3">
-                        <span class="text-sm sm:text-lg font-extrabold block leading-snug">
-                            {{ $posSubTab === 'pos_cashier' ? '← Kembali ke Daftar Pesanan' : 'Buka Kasir Langsung (POS)' }}
-                        </span>
-                    </div>
-                    <p class="text-[10px] sm:text-[11px] text-emerald-200/80 mt-1 truncate">
-                        Layani santri putra / pembeli di tempat
-                    </p>
-                </button>
+                @if($canManageOrders)
+                    <button type="button"
+                        wire:click="switchPosSubTab('{{ $posSubTab === 'pos_cashier' ? 'orders_list' : 'pos_cashier' }}')"
+                        class="text-left p-3.5 sm:p-5 rounded-2xl border transition-all cursor-pointer {{ $posSubTab === 'pos_cashier' ? 'bg-emerald-600 text-white border-emerald-500 shadow-lg shadow-emerald-600/20' : 'bg-gradient-to-br from-slate-900 to-emerald-950 text-white border-emerald-500/30 hover:border-emerald-400' }}">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300">Mode Loket Koperasi</span>
+                            <span class="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-white/15 text-white flex items-center justify-center text-sm sm:text-base font-bold flex-shrink-0">⚡</span>
+                        </div>
+                        <div class="mt-2 sm:mt-3">
+                            <span class="text-sm sm:text-lg font-extrabold block leading-snug">
+                                {{ $posSubTab === 'pos_cashier' ? '← Kembali ke Daftar Pesanan' : 'Buka Kasir Langsung (POS)' }}
+                            </span>
+                        </div>
+                        <p class="text-[10px] sm:text-[11px] text-emerald-200/80 mt-1 truncate">
+                            Layani santri putra / pembeli di tempat
+                        </p>
+                    </button>
+                @endif
             </div>
 
             {{-- Sub-Tab Switcher: Antrean & Riwayat Pesanan vs Kasir Langsung (POS) --}}
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-2 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div class="grid grid-cols-2 sm:inline-flex gap-1.5">
+                <div class="{{ $canManageOrders ? 'grid grid-cols-2' : 'flex' }} sm:inline-flex gap-1.5">
                     <button type="button" wire:click="switchPosSubTab('orders_list')"
                         class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center justify-center gap-2 {{ $posSubTab === 'orders_list' ? 'bg-slate-900 text-white dark:bg-emerald-600' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
                         <span>📋 Antrean &amp; Riwayat Pesanan</span>
@@ -2931,13 +2966,15 @@
                             <span class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">{{ $activeOrdersQueueCount }}</span>
                         @endif
                     </button>
-                    <button type="button" wire:click="switchPosSubTab('pos_cashier')"
-                        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center justify-center gap-2 {{ $posSubTab === 'pos_cashier' ? 'bg-slate-900 text-white dark:bg-emerald-600' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                        <span>⚡ Kasir Langsung (POS)</span>
-                        @if(count($posCartDetailed) > 0)
-                            <span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">{{ count($posCartDetailed) }}</span>
-                        @endif
-                    </button>
+                    @if($canManageOrders)
+                        <button type="button" wire:click="switchPosSubTab('pos_cashier')"
+                            class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center justify-center gap-2 {{ $posSubTab === 'pos_cashier' ? 'bg-slate-900 text-white dark:bg-emerald-600' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                            <span>⚡ Kasir Langsung (POS)</span>
+                            @if(count($posCartDetailed) > 0)
+                                <span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">{{ count($posCartDetailed) }}</span>
+                            @endif
+                        </button>
+                    @endif
                 </div>
 
                 @if($lastPosOrderNo)
@@ -2951,7 +2988,7 @@
                 @endif
             </div>
 
-            @if($posSubTab === 'pos_cashier')
+            @if($posSubTab === 'pos_cashier' && $canManageOrders)
                 {{-- ========================================================= --}}
                 {{-- SUB-MODE 1: KASIR LANGSUNG (POS WALK-IN SANTRI / UMUM)    --}}
                 {{-- ========================================================= --}}
@@ -3602,11 +3639,17 @@
 
                                 {{-- Banner Notifikasi Bukti Transfer Baru (1-Klik) --}}
                                 @if($pendingVerifCount > 0)
-                                    <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'payments')"
-                                        class="w-full px-3.5 py-2 bg-amber-500 text-slate-950 text-xs font-black flex items-center justify-between cursor-pointer">
-                                        <span>🧾 Ada {{ $pendingVerifCount }} Bukti Transfer Menunggu Dicek!</span>
-                                        <span class="underline text-[11px]">Verifikasi &rarr;</span>
-                                    </button>
+                                    @if($canManageOrders)
+                                        <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'payments')"
+                                            class="w-full px-3.5 py-2 bg-amber-500 text-slate-950 text-xs font-black flex items-center justify-between cursor-pointer">
+                                            <span>🧾 Ada {{ $pendingVerifCount }} Bukti Transfer Menunggu Dicek!</span>
+                                            <span class="underline text-[11px]">Verifikasi &rarr;</span>
+                                        </button>
+                                    @else
+                                        <div class="w-full px-3.5 py-2 bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-bold">
+                                            🧾 Ada {{ $pendingVerifCount }} Bukti Transfer Menunggu Verifikasi Kasir
+                                        </div>
+                                    @endif
                                 @endif
 
                                 {{-- Body Kartu: Info Pemesan, Status Barang & Rincian Judul Kitab --}}
@@ -3688,17 +3731,19 @@
                                         $mobWaUrl = $this->buildOrderWhatsappUrl($ord, 'auto');
                                     @endphp
                                     <div class="grid grid-cols-12 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                                        <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'items_status')"
-                                            class="{{ $mobWaUrl ? 'col-span-4' : 'col-span-5' }} py-2.5 px-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-extrabold text-center cursor-pointer flex items-center justify-center gap-1">
-                                            <span>✏️ Kelola</span>
-                                        </button>
-                                        <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'payments')"
-                                            class="{{ $mobWaUrl ? 'col-span-4' : 'col-span-5' }} py-2.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold text-center cursor-pointer flex items-center justify-center gap-1">
-                                            <span>💵 Bayar</span>
-                                        </button>
+                                        @if($canManageOrders)
+                                            <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'items_status')"
+                                                class="{{ $mobWaUrl ? 'col-span-4' : 'col-span-5' }} py-2.5 px-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-extrabold text-center cursor-pointer flex items-center justify-center gap-1">
+                                                <span>✏️ Kelola</span>
+                                            </button>
+                                            <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'payments')"
+                                                class="{{ $mobWaUrl ? 'col-span-4' : 'col-span-5' }} py-2.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold text-center cursor-pointer flex items-center justify-center gap-1">
+                                                <span>💵 Bayar</span>
+                                            </button>
+                                        @endif
                                         @if($mobWaUrl)
                                             <a href="{{ $mobWaUrl }}" target="_blank"
-                                                class="col-span-2 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center"
+                                                class="{{ $canManageOrders ? 'col-span-2' : 'col-span-6' }} py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center"
                                                 title="Kirim Info Status / Tagihan via WhatsApp">
                                                 <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                                                     <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
@@ -3706,7 +3751,7 @@
                                             </a>
                                         @endif
                                         <a href="{{ route('koperasi.nota', $ord->order_no) }}" target="_blank"
-                                            class="col-span-2 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center"
+                                            class="{{ $canManageOrders ? 'col-span-2' : ($mobWaUrl ? 'col-span-6' : 'col-span-12') }} py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center"
                                             title="Cetak Nota">
                                             🖨️
                                         </a>
@@ -3841,16 +3886,18 @@
                                                 $deskWaUrl = $this->buildOrderWhatsappUrl($ord, 'auto');
                                             @endphp
                                             <div class="inline-flex items-center justify-end gap-1.5">
-                                                <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'items_status')"
-                                                    class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
-                                                    title="Edit Item, Diskon & Ubah Status Barang">
-                                                    ✏️ Kelola
-                                                </button>
-                                                <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'payments')"
-                                                    class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-                                                    title="Catat Cicilan / Verifikasi Bukti Bayar">
-                                                    💵 Bayar
-                                                </button>
+                                                @if($canManageOrders)
+                                                    <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'items_status')"
+                                                        class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
+                                                        title="Edit Item, Diskon & Ubah Status Barang">
+                                                        ✏️ Kelola
+                                                    </button>
+                                                    <button type="button" wire:click="openOrderManageModal('{{ $ord->id }}', 'payments')"
+                                                        class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                                                        title="Catat Cicilan / Verifikasi Bukti Bayar">
+                                                        💵 Bayar
+                                                    </button>
+                                                @endif
                                                 @if($deskWaUrl)
                                                     <a href="{{ $deskWaUrl }}" target="_blank"
                                                         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold"
@@ -3905,7 +3952,7 @@
     {{-- ================================================================= --}}
     {{-- KONTEN TAB TAHAP 4B: BUKU PIUTANG & LAPORAN KAS BERSIH KOPERASI   --}}
     {{-- ================================================================= --}}
-    @if($activeTab === 'finance_report')
+    @if($activeTab === 'finance_report' && $canViewFinance)
         <div class="space-y-4 sm:space-y-5">
             {{-- 4 Kartu KPI Keuangan & Piutang (Bisa Diklik untuk Berpindah Sub-Tab) --}}
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -4191,26 +4238,28 @@
 
                                     {{-- Tombol Aksi Cepat di HP --}}
                                     <div class="grid grid-cols-12 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                                        <button type="button" wire:click="openOrderManageModal('{{ $rOrd->id }}', 'payments')"
-                                            class="col-span-6 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold text-center cursor-pointer">
-                                            💵 Catat Cicilan
-                                        </button>
+                                        @if($canManageOrders)
+                                            <button type="button" wire:click="openOrderManageModal('{{ $rOrd->id }}', 'payments')"
+                                                class="col-span-6 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold text-center cursor-pointer">
+                                                💵 Catat Cicilan
+                                            </button>
+                                        @endif
                                         @if($waRemindUrl)
                                             <a href="{{ $waRemindUrl }}" target="_blank"
-                                                class="col-span-4 py-2.5 px-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold text-center flex items-center justify-center gap-1.5">
+                                                class="{{ $canManageOrders ? 'col-span-4' : 'col-span-8' }} py-2.5 px-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold text-center flex items-center justify-center gap-1.5">
                                                 <svg class="w-3.5 h-3.5 fill-current text-emerald-400 flex-shrink-0" viewBox="0 0 24 24">
                                                     <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
                                                 </svg>
                                                 <span>Tagih WA</span>
                                             </a>
-                                        @else
+                                        @elseif($canManageOrders)
                                             <button type="button" wire:click="openOrderManageModal('{{ $rOrd->id }}', 'items_status')"
                                                 class="col-span-4 py-2.5 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold text-center cursor-pointer">
                                                 ✏️ Detail
                                             </button>
                                         @endif
                                         <a href="{{ route('koperasi.nota', $rOrd->order_no) }}" target="_blank"
-                                            class="col-span-2 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center"
+                                            class="{{ $canManageOrders ? 'col-span-2' : ($waRemindUrl ? 'col-span-4' : 'col-span-12') }} py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center"
                                             title="Cetak Nota Tagihan">
                                             🖨️
                                         </a>
@@ -4312,10 +4361,12 @@
 
                                         <td class="py-3.5 px-4 align-top text-right">
                                             <div class="inline-flex items-center justify-end gap-1.5">
-                                                <button type="button" wire:click="openOrderManageModal('{{ $rOrd->id }}', 'payments')"
-                                                    class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">
-                                                    💵 Catat Cicilan
-                                                </button>
+                                                @if($canManageOrders)
+                                                    <button type="button" wire:click="openOrderManageModal('{{ $rOrd->id }}', 'payments')"
+                                                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">
+                                                        💵 Catat Cicilan
+                                                    </button>
+                                                @endif
                                                 @if($waRemindUrl)
                                                     <a href="{{ $waRemindUrl }}" target="_blank"
                                                         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
@@ -4547,7 +4598,7 @@
     {{-- ================================================================= --}}
     {{-- MODAL TAHAP 4: PUSAT KENDALI PESANAN (EDIT ITEM, DISKON & CICILAN)--}}
     {{-- ================================================================= --}}
-    @if($showOrderManageModal && $managingOrder)
+    @if($showOrderManageModal && $managingOrder && $canManageOrders)
         @php
             $editCalculatedSubtotal = 0.0;
             $totalSimulatedDeficit = 0;

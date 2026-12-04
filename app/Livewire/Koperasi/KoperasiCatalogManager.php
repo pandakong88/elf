@@ -238,23 +238,25 @@ class KoperasiCatalogManager extends Component
 
     public function mount(): void
     {
-        $user = auth()->user();
-        if (
-            !$user ||
-            (
-                !$user->hasAnyRole(['super-admin', 'pengasuh', 'manajemen', 'pengurus-koperasi', 'admin-koperasi']) &&
-                !$user->can('view-produk') &&
-                !$user->can('manage-produk') &&
-                !$user->can('manage-stok') &&
-                !$user->can('create-penjualan')
-            )
-        ) {
+        if (!$this->canAccessAdminPanel()) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuka halaman Manajemen Koperasi Kitab.');
         }
 
-        $this->ensureDefaultCategoriesExist();
-        $this->loadSettings();
-        $this->applyReportPreset('this_month', false);
+        if (!$this->canAccessTab($this->activeTab)) {
+            $this->activeTab = $this->firstAllowedTab();
+        }
+
+        if ($this->canManageProducts()) {
+            $this->ensureDefaultCategoriesExist();
+        }
+
+        if ($this->canManageSettings() || $this->canViewOrders() || $this->canViewFinance()) {
+            $this->loadSettings();
+        }
+
+        if ($this->canViewFinance()) {
+            $this->applyReportPreset('this_month', false);
+        }
     }
 
     protected function ensureDefaultCategoriesExist(): void
@@ -275,34 +277,90 @@ class KoperasiCatalogManager extends Component
         }
     }
 
+    public function canAccessAdminPanel(): bool
+    {
+        $user = auth()->user();
+        return $user && $user->canAny([
+            'view-produk',
+            'manage-produk',
+            'manage-stok',
+            'view-penjualan',
+            'create-penjualan',
+            'manage-supplier',
+        ]);
+    }
+
+    public function canViewCatalog(): bool
+    {
+        $user = auth()->user();
+        return $user && $user->canAny(['view-produk', 'manage-produk']);
+    }
+
     public function canManageProducts(): bool
     {
         $user = auth()->user();
-        return $user && (
-            $user->hasAnyRole(['super-admin', 'pengurus-koperasi', 'admin-koperasi']) ||
-            $user->can('manage-produk')
-        );
+        return $user && $user->can('manage-produk');
     }
 
     public function canManageStock(): bool
     {
         $user = auth()->user();
-        return $user && (
-            $user->hasAnyRole(['super-admin', 'pengurus-koperasi', 'admin-koperasi']) ||
-            $user->can('manage-stok') ||
-            $user->can('manage-produk')
-        );
+        return $user && $user->can('manage-stok');
+    }
+
+    public function canViewOrders(): bool
+    {
+        $user = auth()->user();
+        return $user && $user->canAny(['create-penjualan', 'view-penjualan']);
     }
 
     public function canManageOrders(): bool
     {
         $user = auth()->user();
-        return $user && (
-            $user->hasAnyRole(['super-admin', 'pengurus-koperasi', 'admin-koperasi']) ||
-            $user->can('create-penjualan') ||
-            $user->can('manage-produk') ||
-            $user->can('manage-stok')
-        );
+        return $user && $user->can('create-penjualan');
+    }
+
+    public function canViewFinance(): bool
+    {
+        $user = auth()->user();
+        return $user && $user->can('view-penjualan');
+    }
+
+    public function canManageSettings(): bool
+    {
+        $user = auth()->user();
+        return $user && $user->can('manage-supplier');
+    }
+
+    public function canViewCostPrice(): bool
+    {
+        $user = auth()->user();
+        return $user && $user->canAny(['manage-produk', 'manage-stok', 'view-penjualan']);
+    }
+
+    public function canAccessTab(string $tab): bool
+    {
+        return match ($tab) {
+            'catalog'        => $this->canViewCatalog(),
+            'pos_orders'     => $this->canViewOrders(),
+            'finance_report' => $this->canViewFinance(),
+            'stock_print'    => $this->canManageStock(),
+            'categories'     => $this->canViewCatalog(),
+            'bulk_import'    => $this->canManageProducts(),
+            'settings'       => $this->canManageSettings(),
+            default          => false,
+        };
+    }
+
+    protected function firstAllowedTab(): string
+    {
+        foreach (['catalog', 'pos_orders', 'finance_report', 'stock_print', 'categories', 'bulk_import', 'settings'] as $tab) {
+            if ($this->canAccessTab($tab)) {
+                return $tab;
+            }
+        }
+
+        return 'catalog';
     }
 
     public function updatingOrderSearch(): void
@@ -392,6 +450,9 @@ class KoperasiCatalogManager extends Component
 
     public function setStockFilter(string $filter): void
     {
+        if (!$this->canViewCatalog()) {
+            return;
+        }
         $this->activeTab = 'catalog';
         $this->stockFilter = $filter;
         $this->resetPage();
@@ -399,9 +460,17 @@ class KoperasiCatalogManager extends Component
 
     public function switchTab(string $tab): void
     {
+        if (!$this->canAccessTab($tab)) {
+            $this->toastError('Anda tidak memiliki hak akses untuk membuka tab tersebut.');
+            return;
+        }
+
         $this->activeTab = $tab;
         if ($tab === 'settings') {
             $this->loadSettings();
+        }
+        if ($tab === 'pos_orders' && $this->posSubTab === 'pos_cashier' && !$this->canManageOrders()) {
+            $this->posSubTab = 'orders_list';
         }
     }
 
@@ -672,6 +741,11 @@ class KoperasiCatalogManager extends Component
 
     public function removePhotoSlot(int $slot): void
     {
+        if (!$this->canManageProducts()) {
+            $this->toastError('Anda tidak memiliki izin untuk menghapus foto kitab.');
+            return;
+        }
+
         $col = match ($slot) {
             2 => 'photo_path_2',
             3 => 'photo_path_3',
@@ -1020,6 +1094,11 @@ class KoperasiCatalogManager extends Component
 
     public function downloadExcelTemplate()
     {
+        if (!$this->canManageProducts()) {
+            $this->toastError('Anda tidak memiliki izin untuk mengunduh template import katalog.');
+            return null;
+        }
+
         return Excel::download(
             new KoperasiProductTemplateExport(),
             'Template_Import_Katalog_Kitab_Koperasi.xlsx'
@@ -1028,6 +1107,11 @@ class KoperasiCatalogManager extends Component
 
     public function exportCatalogExcel()
     {
+        if (!$this->canManageProducts()) {
+            $this->toastError('Anda tidak memiliki izin untuk mengekspor data katalog kitab.');
+            return null;
+        }
+
         $filename = 'Katalog_Kitab_Koperasi_' . now()->format('Y-m-d_Hi') . '.xlsx';
         return Excel::download(new KoperasiProductExport(), $filename);
     }
@@ -1504,7 +1588,7 @@ class KoperasiCatalogManager extends Component
 
     public function saveSettings(): void
     {
-        if (!$this->canManageProducts()) {
+        if (!$this->canManageSettings()) {
             $this->toastError('Anda tidak memiliki izin untuk mengubah pengaturan koperasi.');
             return;
         }
@@ -1558,7 +1642,8 @@ class KoperasiCatalogManager extends Component
 
     public function removeQrisImage(): void
     {
-        if (!$this->canManageProducts()) {
+        if (!$this->canManageSettings()) {
+            $this->toastError('Anda tidak memiliki izin untuk menghapus gambar QRIS koperasi.');
             return;
         }
 
@@ -2102,6 +2187,11 @@ class KoperasiCatalogManager extends Component
 
     public function exportStockMovementsExcel()
     {
+        if (!$this->canManageStock() && !$this->canViewFinance()) {
+            $this->toastError('Anda tidak memiliki izin untuk mengekspor Kartu Stok Koperasi.');
+            return null;
+        }
+
         $filename = 'Kartu_Stok_dan_Biaya_Cetak_Koperasi_' . now()->format('Y-m-d_Hi') . '.xlsx';
         return Excel::download(
             new KoperasiStockMovementExport(
@@ -2119,17 +2209,32 @@ class KoperasiCatalogManager extends Component
 
     public function switchPosSubTab(string $subTab): void
     {
+        if ($subTab === 'pos_cashier' && !$this->canManageOrders()) {
+            $this->toastError('Anda tidak memiliki izin untuk membuka Kasir Langsung (POS).');
+            $this->posSubTab = 'orders_list';
+            return;
+        }
+
         $this->posSubTab = in_array($subTab, ['orders_list', 'pos_cashier'], true) ? $subTab : 'orders_list';
     }
 
     public function openPosCashier(): void
     {
+        if (!$this->canManageOrders()) {
+            $this->toastError('Anda tidak memiliki izin untuk membuka Kasir Langsung (POS).');
+            return;
+        }
+
         $this->activeTab = 'pos_orders';
         $this->posSubTab = 'pos_cashier';
     }
 
     public function addToPosCart(string $productId, int $qty = 1): void
     {
+        if (!$this->canManageOrders()) {
+            return;
+        }
+
         $product = KoperasiProduct::where('is_active', true)->find($productId);
         if (!$product) {
             return;
@@ -2404,6 +2509,11 @@ class KoperasiCatalogManager extends Component
 
     public function openOrderManageModal(string $orderId, string $defaultTab = 'items_status'): void
     {
+        if (!$this->canManageOrders()) {
+            $this->toastError('Anda tidak memiliki izin untuk mengelola pesanan atau pembayaran koperasi.');
+            return;
+        }
+
         $order = KoperasiOrder::with(['items.product', 'payments.receiver'])->find($orderId);
         if (!$order) {
             $this->toastError('Data pesanan tidak ditemukan.');
@@ -3163,6 +3273,11 @@ class KoperasiCatalogManager extends Component
 
     public function exportFinancialReportExcel()
     {
+        if (!$this->canViewFinance()) {
+            $this->toastError('Anda tidak memiliki izin untuk mengekspor Laporan Kas & Buku Piutang Koperasi.');
+            return null;
+        }
+
         $from = $this->reportDateFrom ?: now()->startOfMonth()->toDateString();
         $to = $this->reportDateTo ?: now()->endOfMonth()->toDateString();
         $filename = "Laporan_Kas_dan_Buku_Piutang_Koperasi_{$from}_sd_{$to}.xlsx";
@@ -3301,6 +3416,18 @@ class KoperasiCatalogManager extends Component
 
     public function render()
     {
+        if (!$this->canAccessAdminPanel()) {
+            abort(403, 'Anda tidak memiliki hak akses untuk membuka halaman Manajemen Koperasi Kitab.');
+        }
+
+        if (!$this->canAccessTab($this->activeTab)) {
+            $this->activeTab = $this->firstAllowedTab();
+        }
+
+        if ($this->activeTab === 'pos_orders' && $this->posSubTab === 'pos_cashier' && !$this->canManageOrders()) {
+            $this->posSubTab = 'orders_list';
+        }
+
         $allProducts = KoperasiProduct::query()->get();
         $totalProductsCount = $allProducts->count();
         $activeProductsCount = $allProducts->where('is_active', true)->count();
@@ -3724,9 +3851,14 @@ class KoperasiCatalogManager extends Component
             'outOfStockCount'             => $outOfStockProducts->count(),
             'lowStockProducts'            => $lowStockProducts,
             'outOfStockProducts'          => $outOfStockProducts,
+            'canViewCatalog'              => $this->canViewCatalog(),
             'canManage'                   => $this->canManageProducts(),
             'canManageStock'              => $this->canManageStock(),
+            'canViewOrders'               => $this->canViewOrders(),
             'canManageOrders'             => $this->canManageOrders(),
+            'canViewFinance'              => $this->canViewFinance(),
+            'canManageSettings'           => $this->canManageSettings(),
+            'canViewCostPrice'            => $this->canViewCostPrice(),
             // Tahap 2 Data
             'filteredPrintQueue'          => $filteredPrintQueue,
             'needsPrintCount'             => $needsPrintCount,

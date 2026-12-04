@@ -120,22 +120,8 @@ class PublicKoperasiCatalog extends Component
             return false;
         }
 
-        $user = auth()->user();
-        return $user->hasAnyRole([
-            'super-admin',
-            'pengasuh',
-            'manajemen',
-            'pengurus-koperasi',
-            'admin-koperasi',
-            'pemesan-koperasi',
-            'sekretaris-putri',
-            'sekretaris-putra',
-            'bendahara-putri',
-            'bendahara-putra',
-            'ketua-madrasah',
-            'guru',
-            'musyrif',
-        ]) || $user->can('order-koperasi') || $user->can('view-produk') || $user->can('create-penjualan');
+        // 100% berbasis permission Spatie (super-admin otomatis lolos via Gate::before)
+        return auth()->user()->can('order-koperasi');
     }
 
     public function updatingSearch(): void

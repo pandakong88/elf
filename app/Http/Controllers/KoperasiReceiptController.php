@@ -19,12 +19,9 @@ class KoperasiReceiptController extends Controller
             ->firstOrFail();
 
         $user = auth()->user();
-        $isKoperasiAdmin = $user && (
-            $user->hasAnyRole(['super-admin', 'pengasuh', 'manajemen', 'pengurus-koperasi', 'admin-koperasi']) ||
-            $user->can('view-produk') ||
-            $user->can('manage-produk') ||
-            $user->can('create-penjualan')
-        );
+        // Hanya akun dengan izin transaksi/laporan penjualan koperasi (atau super-admin via Gate::before)
+        // yang boleh melihat nota milik orang lain. Pemesan biasa hanya boleh melihat notanya sendiri.
+        $isKoperasiAdmin = $user && $user->canAny(['create-penjualan', 'view-penjualan']);
 
         // Pemesan sendiri juga boleh mencetak notanya
         if (!$isKoperasiAdmin && (!$user || $order->user_id !== $user->id)) {

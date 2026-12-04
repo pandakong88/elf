@@ -205,8 +205,9 @@ class RolePermissionSeeder extends Seeder
         ]);
 
         // pemesan-koperasi (koordinator santri putri / ketua kelas / pemesan kitab):
+        // Hanya boleh memesan lewat Katalog Publik (/katalog-kitab) & melihat pesanannya sendiri (TIDAK bisa masuk /koperasi)
         $roleInstances['pemesan-koperasi']->syncPermissions([
-            'view-produk', 'order-koperasi'
+            'order-koperasi'
         ]);
 
         // wali-santri:
