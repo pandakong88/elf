@@ -172,10 +172,13 @@ class Person extends Model implements HasMedia
         });
     }
 
-    public function scopeByOrganization(Builder $query, string $organizationId): Builder
+    public function scopeByOrganization(Builder $query, string $organizationId, bool $onlyActive = true): Builder
     {
-        return $query->whereHas('roles', function (Builder $q) use ($organizationId) {
-            $q->where('organization_id', $organizationId)->where('is_active', true);
+        return $query->whereHas('roles', function (Builder $q) use ($organizationId, $onlyActive) {
+            $q->where('organization_id', $organizationId);
+            if ($onlyActive) {
+                $q->where('is_active', true);
+            }
         });
     }
 
