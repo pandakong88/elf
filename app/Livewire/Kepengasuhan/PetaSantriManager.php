@@ -500,9 +500,32 @@ class PetaSantriManager extends Component
     {
         $user = auth()->user();
 
+        // Filter Organization Scope
+        // Hanya berlaku untuk user yang terhubung ke organisasi bertipe 'unit' atau 'pondok'
+        // (yaitu pengurus asrama/komplek/sekretaris). Role yang terhubung ke org tipe lain
+        // (madrasah, koperasi, tahfidz, dll.) TIDAK dikunci per-organisasi — mereka
+        // tetap bisa melihat semua santri, namun tetap dibatasi oleh gender scope di bawah.
+        // Catatan: Filter organisasi diterapkan di dalam query role santri TANPA mengunci
+        // is_active = true, agar santri boyong/alumni/dikeluarkan (is_active = false) tetap
+        // muncul saat difilter.
+        $asramaOrgIds = [];
+        if ($user && !$user->hasRole('super-admin') && !$user->hasRole('pengasuh') && !$user->hasRole('manajemen')) {
+            $orgIds = $user->getOrganizationIds();
+            if (!empty($orgIds)) {
+                $asramaOrgIds = \App\Modules\Core\Models\Organization::whereIn('id', $orgIds)
+                    ->whereIn('type', ['unit', 'pondok'])
+                    ->pluck('id')
+                    ->toArray();
+            }
+        }
+
         $santriQuery = Person::query()
-            ->whereHas('roles', function (Builder $rq) {
+            ->whereHas('roles', function (Builder $rq) use ($asramaOrgIds) {
                 $rq->where('role_type', 'santri');
+
+                if (!empty($asramaOrgIds)) {
+                    $rq->whereIn('organization_id', $asramaOrgIds);
+                }
 
                 // Filter Status Keanggotaan (Enrollment Status)
                 if ($this->enrollmentFilter === 'aktif') {
@@ -537,31 +560,6 @@ class PetaSantriManager extends Component
         // Filter Gender Scope
         if ($this->genderFilter) {
             $santriQuery->where('gender', $this->genderFilter);
-        }
-
-        // Filter Organization Scope
-        // Hanya berlaku untuk user yang terhubung ke organisasi bertipe 'unit' atau 'pondok'
-        // (yaitu pengurus asrama/komplek). Role yang terhubung ke org tipe lain
-        // (madrasah, koperasi, tahfidz, dll.) TIDAK dikunci per-organisasi — mereka
-        // tetap bisa melihat semua santri, namun tetap dibatasi oleh gender scope di atas.
-        // Ini bersifat future-proof: role baru apapun yg terhubung ke org non-unit/pondok
-        // otomatis akan mendapat perilaku yang sama tanpa perlu mengubah kode ini.
-        if ($user && !$user->hasRole('super-admin') && !$user->hasRole('pengasuh') && !$user->hasRole('manajemen')) {
-            $orgIds = $user->getOrganizationIds();
-            if (!empty($orgIds)) {
-                // Cek apakah salah satu org user bertipe 'unit' atau 'pondok' (scope per-asrama)
-                $asramaOrgIds = \App\Modules\Core\Models\Organization::whereIn('id', $orgIds)
-                    ->whereIn('type', ['unit', 'pondok'])
-                    ->pluck('id')
-                    ->toArray();
-
-                if (!empty($asramaOrgIds)) {
-                    // User adalah pengurus asrama/komplek → filter per organisasi
-                    $santriQuery->byOrganization($asramaOrgIds[0]);
-                }
-                // else: user dari org tipe lain (madrasah, koperasi, tahfidz, dll.)
-                // → tidak dikunci per-organisasi, cukup gender scope saja
-            }
         }
 
         // Filter Search (Nama, NIK, NIS)
