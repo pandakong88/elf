@@ -84,6 +84,9 @@ class DashboardTagihan extends Component
     {
         $this->personId = $personId;
         $this->checkoutMethod = 'manual';
+        if (request()->boolean('show_future')) {
+            $this->showFutureBills = true;
+        }
     }
 
     public function setPortalTab(string $tab): void
@@ -97,6 +100,12 @@ class DashboardTagihan extends Component
     public function switchTab(string $tab): void
     {
         $this->setPortalTab($tab);
+    }
+
+    public function openFuturePaymentTab(): void
+    {
+        $this->showFutureBills = true;
+        $this->setPortalTab('bayar');
     }
 
     public function retryManualSubmission(string $submissionId): void
@@ -182,6 +191,7 @@ class DashboardTagihan extends Component
 
         $allBills = Bill::with('config')
             ->where('person_id', $this->personId)
+            ->visibleToWali()
             ->whereIn('status', ['unpaid', 'partial'])
             ->get();
 
@@ -243,9 +253,13 @@ class DashboardTagihan extends Component
 
         $pastIds = $partition['past']->pluck('id')->map('strval')->filter(fn($id) => !in_array($id, $pendingIds))->values()->toArray();
         $currentIds = $partition['current']->pluck('id')->map('strval')->filter(fn($id) => !in_array($id, $pendingIds))->values()->toArray();
+        $futureIds = $partition['future']->pluck('id')->map('strval')->filter(fn($id) => !in_array($id, $pendingIds))->values()->toArray();
 
         if ($mode === 'all_active') {
             $this->selectedBillIds = array_values(array_unique(array_merge($pastIds, $currentIds)));
+        } elseif ($mode === 'all_with_future') {
+            $this->showFutureBills = true;
+            $this->selectedBillIds = array_values(array_unique(array_merge($pastIds, $currentIds, $futureIds)));
         } elseif ($mode === 'past_only') {
             $this->selectedBillIds = $pastIds;
         } elseif ($mode === 'current_only') {
@@ -269,7 +283,10 @@ class DashboardTagihan extends Component
             return;
         }
 
-        $targetBill = Bill::with('config')->find($billId);
+        $targetBill = Bill::with('config')
+            ->where('person_id', $this->personId)
+            ->visibleToWali()
+            ->find($billId);
         if (!$targetBill) {
             return;
         }
@@ -294,6 +311,7 @@ class DashboardTagihan extends Component
         // Aturan FIFO HANYA berlaku untuk pos/jenis tagihan yang sama
         $sameTypeBillsQuery = Bill::with('config')
             ->where('person_id', $this->personId)
+            ->visibleToWali()
             ->whereIn('status', ['unpaid', 'partial']);
 
         if ($targetBill->billing_config_id) {
@@ -444,6 +462,7 @@ class DashboardTagihan extends Component
             $bills = Bill::with('config')
                 ->whereIn('id', $this->selectedBillIds)
                 ->where('person_id', $this->personId)
+                ->visibleToWali()
                 ->whereIn('status', ['unpaid', 'partial'])
                 ->get();
 
@@ -941,6 +960,7 @@ class DashboardTagihan extends Component
 
             $bills = Bill::whereIn('id', $this->selectedBillIds)
                 ->where('person_id', $this->personId)
+                ->visibleToWali()
                 ->whereIn('status', ['unpaid', 'partial'])
                 ->get()
                 ->all();
@@ -998,6 +1018,7 @@ class DashboardTagihan extends Component
 
             $bills = Bill::whereIn('id', $this->selectedBillIds)
                 ->where('person_id', $this->personId)
+                ->visibleToWali()
                 ->whereIn('status', ['unpaid', 'partial'])
                 ->get()
                 ->all();
@@ -1096,6 +1117,7 @@ class DashboardTagihan extends Component
 
         $allBills = Bill::with('config')
             ->where('person_id', $this->personId)
+            ->visibleToWali()
             ->whereNotIn('status', ['refund_requested', 'refunded', 'cancelled', 'exempt'])
             ->get();
 
@@ -1186,6 +1208,7 @@ class DashboardTagihan extends Component
         })->values();
 
         $totalEventUnpaid              = $eventBills->whereIn('status', ['unpaid', 'partial'])->sum(fn($b) => max(0, $b->amount - $b->amount_paid));
+        $totalFutureUnpaid             = $futureBills->whereIn('status', ['unpaid', 'partial'])->sum(fn($b) => max(0, $b->amount - $b->amount_paid));
         $this->totalCurrentMonthUnpaid = $currentMonthBills->whereIn('status', ['unpaid', 'partial'])->sum(fn($b) => max(0, $b->amount - $b->amount_paid));
         $this->totalPastTunggakan      = $pastUnpaidBills->sum(fn($b) => max(0, $b->amount - $b->amount_paid));
         $this->totalTunggakan          = $this->totalPastTunggakan;
@@ -1326,7 +1349,7 @@ class DashboardTagihan extends Component
             ];
         });
 
-        $kasirQuery = BillPayment::whereHas('bill', fn($q) => $q->where('person_id', $this->personId))
+        $kasirQuery = BillPayment::whereHas('bill', fn($q) => $q->where('person_id', $this->personId)->visibleToWali())
             ->where('payment_method', '!=', 'gateway_duitku')
             ->with(['bill.config', 'logger']);
 
@@ -1395,12 +1418,12 @@ class DashboardTagihan extends Component
         $paymentHistory = $gatewayList->concat($kasirList)->sortByDesc(fn($item) => $item['date'] ? $item['date']->timestamp : 0)->values();
 
         $gatewayYears = PaymentTransaction::where('person_id', $this->personId)->where('status', 'success')->pluck('created_at')->map(fn($d) => (int)$d->format('Y'));
-        $kasirYears   = BillPayment::whereHas('bill', fn($q) => $q->where('person_id', $this->personId))->pluck('payment_date')->filter()->map(fn($d) => (int)\Carbon\Carbon::parse($d)->format('Y'));
+        $kasirYears   = BillPayment::whereHas('bill', fn($q) => $q->where('person_id', $this->personId)->visibleToWali())->pluck('payment_date')->filter()->map(fn($d) => (int)\Carbon\Carbon::parse($d)->format('Y'));
         $manualYears  = ManualTransferSubmission::where('person_id', $this->personId)->pluck('created_at')->map(fn($d) => (int)$d->format('Y'));
         $historyYears = $gatewayYears->concat($kasirYears)->concat($manualYears)->filter()->unique()->sortDesc()->values();
 
-        $lastBillUpdate = Bill::where('person_id', $this->personId)->max('updated_at');
-        $lastPayment = BillPayment::whereHas('bill', fn($q) => $q->where('person_id', $this->personId))->max('created_at');
+        $lastBillUpdate = Bill::where('person_id', $this->personId)->visibleToWali()->max('updated_at');
+        $lastPayment = BillPayment::whereHas('bill', fn($q) => $q->where('person_id', $this->personId)->visibleToWali())->max('created_at');
         $latestTimestamp = max($lastBillUpdate, $lastPayment);
         $lastUpdatedLabel = $latestTimestamp
             ? \Carbon\Carbon::parse($latestTimestamp)->locale('id')->translatedFormat('d M Y • H:i') . ' WIB'
@@ -1443,6 +1466,7 @@ class DashboardTagihan extends Component
             'totalPastTunggakan'      => $this->totalPastTunggakan,
             'totalTunggakan'          => $this->totalTunggakan,
             'totalHarusDibayarNow'    => $this->totalHarusDibayarNow,
+            'totalFutureUnpaid'       => $totalFutureUnpaid,
             'totalFuturePaid'         => $this->totalFuturePaid,
             'totalAllPaid'            => $this->totalAllPaid,
             'totalSudahDibayar'       => $this->totalSudahDibayar,

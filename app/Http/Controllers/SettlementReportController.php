@@ -112,6 +112,9 @@ class SettlementReportController extends Controller
             $totalNet   = 0.0;
             $totalTrx   = 0;
 
+            $canViewPengurus = $this->canViewPengurusBilling();
+            $pengurusScope   = auth()->user()?->pengurusGenderScope();
+
             // Breakdown categories: Syahriah Putra, Syahriah Putri, Madrasah, Kitab, Majek Pagi, Majek Sore, Kas Komplek, Pocket Money, Lainnya
             $categories = [
                 'syahriah_putra' => ['label' => 'Syahriah / SPP Pondok Putra', 'desc' => 'Operasional pesantren unit putra', 'amount' => 0.0, 'count' => 0],
@@ -124,6 +127,16 @@ class SettlementReportController extends Controller
                 'pocket_money'   => ['label' => 'Titipan Uang Saku Santri', 'desc' => 'Dana titipan uang saku / jajan santri', 'amount' => 0.0, 'count' => 0],
                 'lainnya'        => ['label' => 'Iuran Lainnya / Insidental', 'desc' => 'Pendaftaran, kebersihan, & event', 'amount' => 0.0, 'count' => 0],
             ];
+
+            if ($canViewPengurus) {
+                if ($pengurusScope === null || $pengurusScope === 'L') {
+                    $categories['syahriah_pengurus_putra'] = ['label' => 'Syahriah Pengurus Putra', 'desc' => 'Iuran bulanan pengurus unit putra', 'amount' => 0.0, 'count' => 0];
+                }
+                if ($pengurusScope === null || $pengurusScope === 'P') {
+                    $categories['syahriah_pengurus_putri'] = ['label' => 'Syahriah Pengurus Putri', 'desc' => 'Iuran bulanan pengurus unit putri', 'amount' => 0.0, 'count' => 0];
+                }
+                $categories['event_pengurus'] = ['label' => 'Event / Insidental Pengurus', 'desc' => 'Iuran kegiatan & event khusus pengurus', 'amount' => 0.0, 'count' => 0];
+            }
 
             // Dormitories breakdown
             $dormitories = Dormitory::active()
@@ -250,10 +263,17 @@ class SettlementReportController extends Controller
                     $activeAssignment = $person?->roomAssignments?->first();
                     $dormId = $activeAssignment?->room?->dormitory_id;
                     $type = $bill?->bill_type ?? '';
+                    if (in_array($type, \App\Modules\Keuangan\Models\Bill::PENGURUS_BILL_TYPES, true)) {
+                        if (!$canViewPengurus || ($pengurusScope !== null && $person?->gender !== $pengurusScope)) {
+                            continue;
+                        }
+                    }
 
                     $targetKey = match ($type) {
                         'pocket_money'      => 'pocket_money',
                         'syahriah_pondok'   => ($person?->gender === 'P' ? 'syahriah_putri' : 'syahriah_putra'),
+                        'syahriah_pengurus' => ($person?->gender === 'P' ? 'syahriah_pengurus_putri' : 'syahriah_pengurus_putra'),
+                        'event_pengurus'    => 'event_pengurus',
                         'syahriah_madrasah' => 'madrasah',
                         'kitab'             => 'kitab',
                         'majek_pagi'        => 'majek_pagi',
@@ -392,7 +412,9 @@ class SettlementReportController extends Controller
             if ($categoryFilter === 'kas_komplek') {
                 $categoryKeys = [];
             } elseif ($categoryFilter === 'syahriah_pondok') {
-                $categoryKeys = array_values(array_filter($categoryKeys, fn($k) => str_contains($k, 'syahriah')));
+                $categoryKeys = array_values(array_filter($categoryKeys, fn($k) => in_array($k, ['syahriah_putra', 'syahriah_putri', 'syahriah_pondok'], true)));
+            } elseif ($categoryFilter === 'syahriah_pengurus') {
+                $categoryKeys = array_values(array_filter($categoryKeys, fn($k) => in_array($k, ['syahriah_pengurus', 'syahriah_pengurus_putra', 'syahriah_pengurus_putri'], true)));
             } elseif ($categoryFilter === 'majek') {
                 $categoryKeys = array_values(array_filter($categoryKeys, fn($k) => in_array($k, ['majek_pagi', 'majek_sore'])));
             } else {
@@ -723,6 +745,8 @@ class SettlementReportController extends Controller
             $pdf = $this->renderPdfView('pdf.slip-serah-terima-kategori', $data, 'portrait');
 
             return $pdf->stream('Slip-Serah-Terima-' . \Illuminate\Support\Str::slug($meta['title']) . '.pdf');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Settlement Slip Kategori Error: ' . $e->getMessage(), [
                 'file' => $e->getFile(),
@@ -744,8 +768,25 @@ class SettlementReportController extends Controller
      */
     public function getCategorySlipData(Request $request, string $categoryKey): array
     {
+        $isPengurusCategory = in_array($categoryKey, ['syahriah_pengurus', 'syahriah_pengurus_putra', 'syahriah_pengurus_putri', 'event_pengurus'], true);
+        $pengurusScope      = auth()->user()?->pengurusGenderScope();
+
+        if ($isPengurusCategory) {
+            if (!$this->canViewPengurusBilling()) {
+                abort(403, 'Anda tidak memiliki izin melihat laporan Syahriah / Event Pengurus.');
+            }
+            if ($categoryKey === 'syahriah_pengurus_putra' && $pengurusScope === 'P') {
+                abort(403, 'Slip Syahriah Pengurus Putra berada di luar cakupan unit gender Anda.');
+            }
+            if ($categoryKey === 'syahriah_pengurus_putri' && $pengurusScope === 'L') {
+                abort(403, 'Slip Syahriah Pengurus Putri berada di luar cakupan unit gender Anda.');
+            }
+        }
+
         $genderScope = $this->resolveGenderScope();
-        $targetGender = $genderScope ?: ($request->filled('gender') ? $request->query('gender') : null);
+        $targetGender = $isPengurusCategory && $pengurusScope !== null
+            ? $pengurusScope
+            : ($genderScope ?: ($request->filled('gender') ? $request->query('gender') : null));
 
         $dateFrom   = $request->query('date_from', now()->startOfMonth()->toDateString());
         $dateTo     = $request->query('date_to', now()->toDateString());
@@ -769,6 +810,27 @@ class SettlementReportController extends Controller
                 'unit_label'     => 'Unit Putri',
                 'filter_gender'  => 'P',
                 'bill_type'      => 'syahriah_pondok',
+            ],
+            'syahriah_pengurus_putra' => [
+                'title'          => 'Syahriah Pengurus Putra',
+                'recipient_role' => 'Bendahara Pengurus Putra',
+                'unit_label'     => 'Pengurus Unit Putra',
+                'filter_gender'  => 'L',
+                'bill_type'      => 'syahriah_pengurus',
+            ],
+            'syahriah_pengurus_putri' => [
+                'title'          => 'Syahriah Pengurus Putri',
+                'recipient_role' => 'Bendahara Pengurus Putri',
+                'unit_label'     => 'Pengurus Unit Putri',
+                'filter_gender'  => 'P',
+                'bill_type'      => 'syahriah_pengurus',
+            ],
+            'event_pengurus' => [
+                'title'          => 'Event / Insidental Pengurus',
+                'recipient_role' => 'Bendahara Pengurus',
+                'unit_label'     => 'Kegiatan / Event Pengurus',
+                'filter_gender'  => null,
+                'bill_type'      => 'event_pengurus',
             ],
             'madrasah' => [
                 'title'          => 'Syahriah / SPP Madrasah',
@@ -1026,9 +1088,17 @@ class SettlementReportController extends Controller
                     $room = $person?->roomAssignments?->first()?->room?->name ?? '-';
 
                     $type = $bill?->bill_type ?? '';
+                    if (in_array($type, \App\Modules\Keuangan\Models\Bill::PENGURUS_BILL_TYPES, true)) {
+                        if (!$this->canViewPengurusBilling() || ($pengurusScope !== null && $person?->gender !== $pengurusScope)) {
+                            continue;
+                        }
+                    }
+
                     $itemTargetKey = match ($type) {
                         'pocket_money'      => 'pocket_money',
                         'syahriah_pondok'   => ($person?->gender === 'P' ? 'syahriah_putri' : 'syahriah_putra'),
+                        'syahriah_pengurus' => ($person?->gender === 'P' ? 'syahriah_pengurus_putri' : 'syahriah_pengurus_putra'),
+                        'event_pengurus'    => 'event_pengurus',
                         'syahriah_madrasah' => 'madrasah',
                         'kitab'             => 'kitab',
                         'majek_pagi'        => 'majek_pagi',
@@ -1041,8 +1111,8 @@ class SettlementReportController extends Controller
                         continue;
                     }
 
-                    if ($categoryKey === 'syahriah_putra' && $person?->gender !== 'L') continue;
-                    if ($categoryKey === 'syahriah_putri' && $person?->gender !== 'P') continue;
+                    if (in_array($categoryKey, ['syahriah_putra', 'syahriah_pengurus_putra'], true) && $person?->gender !== 'L') continue;
+                    if (in_array($categoryKey, ['syahriah_putri', 'syahriah_pengurus_putri'], true) && $person?->gender !== 'P') continue;
 
                     $amt = (float) $pay->amount_paid;
                     $bId = $bill?->id ?? '';
@@ -1126,13 +1196,23 @@ class SettlementReportController extends Controller
                 ->with(['bill.person', 'bill.config'])
                 ->get();
 
+            $canViewPengurus = $this->canViewPengurusBilling();
+            $pengurusScope   = auth()->user()?->pengurusGenderScope();
             foreach ($kasirPayments as $pay) {
                 $bill = $pay->bill;
                 $person = $bill?->person;
                 $type = $bill?->bill_type ?? '';
+                if (in_array($type, \App\Modules\Keuangan\Models\Bill::PENGURUS_BILL_TYPES, true)) {
+                    if (!$canViewPengurus || ($pengurusScope !== null && $person?->gender !== $pengurusScope)) {
+                        continue;
+                    }
+                }
+
                 $targetKey = match ($type) {
                     'pocket_money'      => 'pocket_money',
                     'syahriah_pondok'   => ($person?->gender === 'P' ? 'syahriah_putri' : 'syahriah_putra'),
+                    'syahriah_pengurus' => ($person?->gender === 'P' ? 'syahriah_pengurus_putri' : 'syahriah_pengurus_putra'),
+                    'event_pengurus'    => 'event_pengurus',
                     'syahriah_madrasah' => 'madrasah',
                     'kitab'             => 'kitab',
                     'majek_pagi'        => 'majek_pagi',
@@ -1311,6 +1391,15 @@ class SettlementReportController extends Controller
         return $pdf->stream('Berita-Acara-Rekonsiliasi-Kas-' . $snapshot->period_from->format('Ymd') . '.pdf');
     }
 
+    private function canViewPengurusBilling(): bool
+    {
+        $user = auth()->user();
+        if (!$user || $user->isPengurusGenderBlocked()) {
+            return false;
+        }
+        return $user->hasRole('super-admin') || $user->can('view-tagihan-pengurus') || $user->can('manage-tagihan-pengurus');
+    }
+
     private function matchesCategoryFilter(?string $selected, string $targetKey, string $type): bool
     {
         if (empty($selected)) {
@@ -1322,6 +1411,10 @@ class SettlementReportController extends Controller
         }
 
         if ($selected === 'syahriah_pondok' && in_array($targetKey, ['syahriah_putra', 'syahriah_putri', 'syahriah_pondok'])) {
+            return true;
+        }
+
+        if ($selected === 'syahriah_pengurus' && in_array($targetKey, ['syahriah_pengurus_putra', 'syahriah_pengurus_putri', 'syahriah_pengurus'])) {
             return true;
         }
 
@@ -1350,6 +1443,19 @@ class SettlementReportController extends Controller
                 } else {
                     $categories['syahriah_putra']['amount'] += $amt;
                     $categories['syahriah_putra']['count']++;
+                }
+                break;
+            case 'syahriah_pengurus':
+                $pengurusKey = $gender === 'P' ? 'syahriah_pengurus_putri' : 'syahriah_pengurus_putra';
+                if (isset($categories[$pengurusKey])) {
+                    $categories[$pengurusKey]['amount'] += $amt;
+                    $categories[$pengurusKey]['count']++;
+                }
+                break;
+            case 'event_pengurus':
+                if (isset($categories['event_pengurus'])) {
+                    $categories['event_pengurus']['amount'] += $amt;
+                    $categories['event_pengurus']['count']++;
                 }
                 break;
             case 'syahriah_madrasah':

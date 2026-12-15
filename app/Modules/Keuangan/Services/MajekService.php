@@ -34,9 +34,9 @@ class MajekService
     /**
      * Generate majek bills for all registered santri for the month.
      */
-    public function generateMajekBills(int $month, int $year, string $createdByUserId): array
+    public function generateMajekBills(int $month, int $year, string $createdByUserId, ?string $genderScope = null): array
     {
-        return DB::transaction(function () use ($month, $year, $createdByUserId) {
+        return DB::transaction(function () use ($month, $year, $createdByUserId, $genderScope) {
             $generatedCount = 0;
 
             // Load active billing configurations
@@ -50,9 +50,12 @@ class MajekService
                 ->first();
             $defaultSoreAmount = $soreConfig ? $soreConfig->amount : 100000.00;
 
-            // Get registrations
+            // Get registrations (hormati genderScope jika disediakan)
             $registrations = MajekRegistration::where('month', $month)
                 ->where('year', $year)
+                ->when($genderScope && in_array($genderScope, ['L', 'P'], true), function ($q) use ($genderScope) {
+                    $q->whereHas('person', fn($pq) => $pq->where('gender', $genderScope));
+                })
                 ->get();
 
             foreach ($registrations as $reg) {

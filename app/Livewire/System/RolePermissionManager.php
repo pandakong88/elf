@@ -900,6 +900,9 @@ class RolePermissionManager extends Component
                 'manage-majek' => ['label' => 'Kelola Majek (Katering)', 'desc' => 'Mengatur pendaftaran, absensi, dan billing katering santri.'],
                 'view-pinjaman-santri' => ['label' => 'Melihat Pinjaman Santri', 'desc' => 'Melihat buku catatan piutang dan pinjaman talangan santri.'],
                 'manage-pinjaman-santri' => ['label' => 'Mengelola Pinjaman Santri', 'desc' => 'Mencatat pinjaman baru, mengedit, dan memproses pelunasan pinjaman santri.'],
+                'view-tagihan-pengurus' => ['label' => 'Melihat Syahriah Pengurus', 'desc' => 'Melihat daftar pengurus wajib syahriah, tagihan bulanan, serta pos syahriah pengurus di settlement (sesuai gender scope).'],
+                'manage-tagihan-pengurus' => ['label' => 'Mengelola & Kasir Syahriah Pengurus', 'desc' => 'Mengurasi data pengurus, mengatur tarif putra/putri, generate tagihan, dan mencatat pembayaran kasir syahriah pengurus.'],
+                'void-tagihan-pengurus' => ['label' => 'Edit & Batalkan (Void) Syahriah Pengurus', 'desc' => 'Mengedit detail pembayaran atau membatalkan (void) transaksi syahriah pengurus yang sudah tercatat agar dapat dikoreksi/dihapus (sesuai gender scope).'],
             ],
             'Koperasi & Toko' => [
                 'view-produk' => ['label' => 'Lihat Katalog Admin (Baca Saja)', 'desc' => 'Masuk Manajemen Koperasi khusus tab Katalog & Fan Ilmu tanpa harga modal/edit.'],

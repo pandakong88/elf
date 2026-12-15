@@ -2,7 +2,10 @@
 
 namespace App\Modules\Keuangan\Services;
 
+use App\Models\User;
+use App\Modules\Core\Models\Organization;
 use App\Modules\Core\Models\Person;
+use App\Modules\Core\Models\PersonRole;
 use App\Modules\Keuangan\Models\Bill;
 use App\Modules\Keuangan\Models\BillPayment;
 use App\Modules\Keuangan\Models\BillingConfiguration;
@@ -11,6 +14,7 @@ use App\Modules\Keuangan\Models\SantriLeave;
 use App\Modules\Kepengasuhan\Models\RoomAssignment;
 use App\Modules\Kepengasuhan\Models\Dormitory;
 use App\Services\WhatsAppService;
+use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 
@@ -34,40 +38,46 @@ class BillingService
             })->get();
 
             // Load active billing configurations
-            $syahriahConfig = BillingConfiguration::where('type', 'syahriah_pondok')
+            $syahriahConfig = BillingConfiguration::forSantri()
+                ->where('type', 'syahriah_pondok')
                 ->where('is_active', true)
                 ->first();
             $defaultSyahriahAmount = $syahriahConfig ? $syahriahConfig->amount : 35000.00;
+            $periodEndDate = Carbon::createFromDate($year, $month, 1)->endOfMonth()->toDateString();
 
             foreach ($santriList as $santri) {
-                // 1. Generate Syahriah Pondok Bill
-                $existingSyahriah = Bill::where('person_id', $santri->id)
-                    ->where('bill_type', 'syahriah_pondok')
-                    ->where('period_month', $month)
-                    ->where('period_year', $year)
-                    ->exists();
-
-                if (!$existingSyahriah) {
-                    $isOnLeave = $this->isSantriOnLeave($santri->id, $syahriahConfig?->id, $month, $year);
-                    $amount = $syahriahConfig ? $this->calculateFinalAmount($syahriahConfig, $santri->id, $defaultSyahriahAmount) : $defaultSyahriahAmount;
-
-                    Bill::create([
-                        'id' => Str::uuid()->toString(),
-                        'person_id' => $santri->id,
-                        'bill_type' => 'syahriah_pondok',
-                        'billing_config_id' => $syahriahConfig?->id,
-                        'period_month' => $month,
-                        'period_year' => $year,
-                        'amount' => $amount,
-                        'amount_paid' => 0.00,
-                        'status' => $isOnLeave ? 'exempt' : ($amount == 0.00 ? 'paid' : 'unpaid'),
-                        'notes' => $isOnLeave ? '[CUTI]' : null,
-                        'due_date' => now()->setDate($year, $month, 10)->toDateString(), // Due tgl 10
-                        'created_by' => $createdByUserId,
-                    ]);
-                    $generatedCount++;
-                } else {
+                // 1. Generate Syahriah Pondok Bill (kecualikan pengurus aktif jika dikonfigurasi)
+                if ($syahriahConfig && $syahriahConfig->exclude_active_pengurus && $santri->isActivePengurus($periodEndDate)) {
                     $skippedCount++;
+                } else {
+                    $existingSyahriah = Bill::where('person_id', $santri->id)
+                        ->where('bill_type', 'syahriah_pondok')
+                        ->where('period_month', $month)
+                        ->where('period_year', $year)
+                        ->exists();
+
+                    if (!$existingSyahriah) {
+                        $isOnLeave = $this->isSantriOnLeave($santri->id, $syahriahConfig?->id, $month, $year);
+                        $amount = $syahriahConfig ? $this->calculateFinalAmount($syahriahConfig, $santri->id, $defaultSyahriahAmount) : $defaultSyahriahAmount;
+
+                        Bill::create([
+                            'id' => Str::uuid()->toString(),
+                            'person_id' => $santri->id,
+                            'bill_type' => 'syahriah_pondok',
+                            'billing_config_id' => $syahriahConfig?->id,
+                            'period_month' => $month,
+                            'period_year' => $year,
+                            'amount' => $amount,
+                            'amount_paid' => 0.00,
+                            'status' => $isOnLeave ? 'exempt' : ($amount == 0.00 ? 'paid' : 'unpaid'),
+                            'notes' => $isOnLeave ? '[CUTI]' : null,
+                            'due_date' => now()->setDate($year, $month, 10)->toDateString(), // Due tgl 10
+                            'created_by' => $createdByUserId,
+                        ]);
+                        $generatedCount++;
+                    } else {
+                        $skippedCount++;
+                    }
                 }
 
                 // 2. Generate Kas Komplek Bill
@@ -525,107 +535,19 @@ class BillingService
         int $periodYear,
         string $createdByUserId,
         ?int $periodSub = null,
-        ?string $targetPersonId = null
+        ?string $targetPersonId = null,
+        ?string $genderScope = null
     ): array {
-        return DB::transaction(function () use ($configId, $periodMonth, $periodYear, $createdByUserId, $periodSub, $targetPersonId) {
+        return DB::transaction(function () use ($configId, $periodMonth, $periodYear, $createdByUserId, $periodSub, $targetPersonId, $genderScope) {
             $config = BillingConfiguration::findOrFail($configId);
             $generatedCount = 0;
             $skippedCount = 0;
+            $isPengurusAudience = ($config->target_audience === 'pengurus');
+            $periodEndDate = ($periodMonth >= 1 && $periodMonth <= 12)
+                ? Carbon::createFromDate($periodYear, $periodMonth, 1)->endOfMonth()->toDateString()
+                : Carbon::createFromDate($periodYear, 12, 31)->toDateString();
 
-            // Build base query for active santri
-            $santriQuery = Person::whereHas('activeRoles', function ($q) {
-                $q->where('role_type', 'santri')
-                  ->where('enrollment_status', 'aktif');
-            });
-
-            if ($targetPersonId) {
-                $santriQuery->where('id', $targetPersonId);
-            }
-
-            // Gender scoping by logged-in user role
-            $user = auth()->user();
-            if ($user && !$user->hasRole('admin') && !$user->hasRole('super-admin') && !$user->hasRole('manajemen') && !$user->hasRole('bendahara-pondok') && !$user->hasRole('bendahara-pusat')) {
-                if ($user->hasRole('bendahara-putra')) {
-                    $santriQuery->where('gender', 'L');
-                } elseif ($user->hasRole('bendahara-putri')) {
-                    $santriQuery->where('gender', 'P');
-                }
-            }
-
-            // Apply target filtering only for bulk generation (when targetPersonId is null)
-            if (!$targetPersonId) {
-                $targetGenders = [];
-                $targetIds = [];
-                $residenceTargets = [];
-
-                if (is_array($config->target_filters)) {
-                    if (isset($config->target_filters['genders'])) {
-                        $targetGenders = (array)$config->target_filters['genders'];
-                    } elseif ($config->target_type === 'all') {
-                        $targetGenders = array_values(array_intersect(['L', 'P'], $config->target_filters));
-                    }
-
-                    if (isset($config->target_filters['residence'])) {
-                        $residenceTargets = (array)$config->target_filters['residence'];
-                    }
-
-                    if (isset($config->target_filters['ids'])) {
-                        $targetIds = (array)$config->target_filters['ids'];
-                    } elseif ($config->target_type !== 'all') {
-                        $targetIds = (array)$config->target_filters;
-                    }
-                }
-
-                // Apply residence filtering (Mukim vs Laju)
-                if (!empty($residenceTargets) && count($residenceTargets) < 2) {
-                    if (in_array('mukim', $residenceTargets)) {
-                        $santriQuery->where(function($rq) {
-                            $rq->whereHas('activeRoles', fn($q) => $q->where('presence_status', 'mukim'))
-                              ->orWhereHas('roomAssignments', fn($q) => $q->where('is_active', true));
-                        });
-                    } elseif (in_array('laju', $residenceTargets)) {
-                        $santriQuery->where(function($rq) {
-                            $rq->whereHas('activeRoles', fn($q) => $q->where('presence_status', 'laju'))
-                              ->whereDoesntHave('roomAssignments', fn($q) => $q->where('is_active', true));
-                        });
-                    }
-                }
-
-                // Apply penargetan dinamis (targeting)
-                if ($config->target_type === 'all') {
-                    if (!empty($targetGenders) && count($targetGenders) < 2) {
-                        $santriQuery->whereIn('gender', $targetGenders);
-                    }
-                } elseif ($config->target_type === 'dormitory') {
-                    $dormIds = !empty($targetIds) ? $targetIds : ($config->target_filters ?? []);
-                    if (!empty($dormIds)) {
-                        $santriQuery->whereIn('id', function($q) use ($dormIds) {
-                            $q->select('person_id')
-                              ->from('room_assignments')
-                              ->join('rooms', 'rooms.id', '=', 'room_assignments.room_id')
-                              ->whereIn('rooms.dormitory_id', $dormIds)
-                              ->where('room_assignments.is_active', true);
-                        });
-                    }
-                } elseif ($config->target_type === 'kelas') {
-                    $kelasIds = !empty($targetIds) ? $targetIds : ($config->target_filters ?? []);
-                    if (!empty($kelasIds)) {
-                        $santriQuery->whereIn('id', function($q) use ($kelasIds) {
-                            $q->select('person_id')
-                              ->from('madrasah_enrollments')
-                              ->whereIn('kelas_id', $kelasIds)
-                              ->where('is_active', true);
-                        });
-                    }
-                } elseif ($config->target_type === 'individual') {
-                    $santriIds = !empty($targetIds) ? $targetIds : ($config->target_filters ?? []);
-                    if (!empty($santriIds)) {
-                        $santriQuery->whereIn('id', $santriIds);
-                    }
-                }
-            }
-
-            $santriList = $santriQuery->get();
+            $santriList = $this->getTargetPersonsForConfig($config, $targetPersonId, $periodMonth, $periodYear, $genderScope);
 
             // Calculate due date based on config
             $dueDate = null;
@@ -663,6 +585,25 @@ class BillingService
                     $amount = $this->calculateFinalAmount($config, $santri->id, $config->amount);
                     $isOnLeave = !$isEventInterval && $this->isSantriOnLeave($santri->id, $config->id, $periodMonth, $periodYear);
 
+                    $waivedException = $isPengurusAudience
+                        ? BillingException::where('billing_config_id', $config->id)
+                            ->where('person_id', $santri->id)
+                            ->where('exception_type', 'waived')
+                            ->first()
+                        : null;
+
+                    if ($waivedException) {
+                        $status = 'exempt';
+                        $notes  = '[BEBAS SYAHRIAH]' . ($waivedException->notes ? ' ' . $waivedException->notes : '');
+                        $amount = 0.00;
+                    } elseif ($isOnLeave) {
+                        $status = 'exempt';
+                        $notes  = '[CUTI]';
+                    } else {
+                        $status = $amount == 0.00 ? 'paid' : 'unpaid';
+                        $notes  = null;
+                    }
+
                     Bill::create([
                         'id' => Str::uuid()->toString(),
                         'person_id' => $santri->id,
@@ -673,8 +614,8 @@ class BillingService
                         'period_sub' => $periodSub,
                         'amount' => $amount,
                         'amount_paid' => 0.00,
-                        'status' => $isOnLeave ? 'exempt' : ($amount == 0.00 ? 'paid' : 'unpaid'),
-                        'notes' => $isOnLeave ? '[CUTI]' : null,
+                        'status' => $status,
+                        'notes' => $notes,
                         'due_date' => $dueDate,
                         'created_by' => $createdByUserId,
                     ]);
@@ -691,15 +632,49 @@ class BillingService
         });
     }
 
-    public function getTargetPersonsForConfig(BillingConfiguration $config, ?string $targetPersonId = null): \Illuminate\Support\Collection
-    {
-        $santriQuery = Person::whereHas('activeRoles', function ($q) {
-            $q->where('role_type', 'santri')
-              ->where('enrollment_status', 'aktif');
-        });
+    public function getTargetPersonsForConfig(
+        BillingConfiguration $config,
+        ?string $targetPersonId = null,
+        ?int $periodMonth = null,
+        ?int $periodYear = null,
+        ?string $genderScope = null
+    ): \Illuminate\Support\Collection {
+        $isPengurusAudience = ($config->target_audience === 'pengurus');
+        $periodEndDate = ($periodYear && $periodMonth && $periodMonth >= 1 && $periodMonth <= 12)
+            ? Carbon::createFromDate($periodYear, $periodMonth, 1)->endOfMonth()->toDateString()
+            : ($periodYear ? Carbon::createFromDate($periodYear, 12, 31)->toDateString() : now()->endOfMonth()->toDateString());
+
+        if ($isPengurusAudience) {
+            $santriQuery = Person::activePengurus($periodEndDate);
+        } else {
+            $santriQuery = Person::whereHas('activeRoles', function ($q) {
+                $q->where('role_type', 'santri')
+                  ->where('enrollment_status', 'aktif');
+            });
+
+            // Kecualikan pengurus aktif jika konfigurasi santri mengaktifkan opsi ini
+            if (!$targetPersonId && $config->exclude_active_pengurus) {
+                $santriQuery->whereDoesntHave('roles', function ($q) use ($periodEndDate) {
+                    $q->where('role_type', 'pengurus')
+                      ->where('is_active', true)
+                      ->where(function ($sub) use ($periodEndDate) {
+                          $sub->whereNull('valid_from')
+                              ->orWhereDate('valid_from', '<=', $periodEndDate);
+                      })
+                      ->where(function ($sub) use ($periodEndDate) {
+                          $sub->whereNull('valid_until')
+                              ->orWhereDate('valid_until', '>=', $periodEndDate);
+                      });
+                });
+            }
+        }
 
         if ($targetPersonId) {
             $santriQuery->where('id', $targetPersonId);
+        }
+
+        if ($genderScope && in_array($genderScope, ['L', 'P'], true)) {
+            $santriQuery->where('gender', $genderScope);
         }
 
         $user = auth()->user();
@@ -709,6 +684,10 @@ class BillingService
             } elseif ($user->hasRole('bendahara-putri')) {
                 $santriQuery->where('gender', 'P');
             }
+        }
+
+        if ($targetPersonId) {
+            return $santriQuery->get();
         }
 
         $targetGenders = [];
@@ -731,6 +710,16 @@ class BillingService
             } elseif ($config->target_type !== 'all') {
                 $targetIds = (array)$config->target_filters;
             }
+        }
+
+        if ($isPengurusAudience) {
+            if (!empty($targetGenders) && count($targetGenders) < 2) {
+                $santriQuery->whereIn('gender', $targetGenders);
+            }
+            if ($config->target_type === 'individual' && !empty($targetIds)) {
+                $santriQuery->whereIn('id', $targetIds);
+            }
+            return $santriQuery->orderBy('name')->get();
         }
 
         if (!empty($residenceTargets) && count($residenceTargets) < 2) {
@@ -1205,6 +1194,613 @@ class BillingService
 
             return $leave->delete();
         });
+    }
+
+    // -------------------------------------------------------------------------
+    // Syahriah Pengurus Management
+    // -------------------------------------------------------------------------
+
+    /**
+     * Ambil atau buat konfigurasi tarif Syahriah Pengurus untuk Putra (L) & Putri (P).
+     *
+     * @return array{L: BillingConfiguration, P: BillingConfiguration}
+     */
+    public function ensurePengurusTariffConfigs(string $createdByUserId): array
+    {
+        return [
+            'L' => $this->getPengurusTariffConfigForGender('L', $createdByUserId, true),
+            'P' => $this->getPengurusTariffConfigForGender('P', $createdByUserId, true),
+        ];
+    }
+
+    /**
+     * Cari (dan opsional buat) konfigurasi tarif Syahriah Pengurus untuk gender tertentu.
+     */
+    public function getPengurusTariffConfigForGender(
+        string $gender,
+        ?string $createdByUserId = null,
+        bool $createIfMissing = false
+    ): ?BillingConfiguration {
+        $gender = strtoupper($gender) === 'P' ? 'P' : 'L';
+
+        $configs = BillingConfiguration::forPengurus()
+            ->where('type', 'syahriah_pengurus')
+            ->get();
+
+        foreach ($configs as $cfg) {
+            $genders = is_array($cfg->target_filters) ? (array)($cfg->target_filters['genders'] ?? []) : [];
+            if (in_array($gender, $genders, true)) {
+                return $cfg;
+            }
+        }
+
+        if (!$createIfMissing) {
+            return null;
+        }
+
+        $label = $gender === 'L' ? 'Syahriah Pengurus Putra' : 'Syahriah Pengurus Putri';
+        $creatorId = $createdByUserId ?: auth()->id() ?: User::value('id');
+
+        return BillingConfiguration::create([
+            'id'                      => Str::uuid()->toString(),
+            'type'                    => 'syahriah_pengurus',
+            'label'                   => $label,
+            'amount'                  => 0.00,
+            'effective_from'          => now()->startOfMonth()->toDateString(),
+            'interval'                => 'monthly',
+            'due_day_type'            => 'fixed_day',
+            'due_day_value'           => 10,
+            'target_type'             => 'all',
+            'target_filters'          => ['genders' => [$gender]],
+            'target_audience'         => 'pengurus',
+            'is_visible_to_wali'      => false,
+            'exclude_active_pengurus' => false,
+            'can_be_installment'      => false,
+            'is_active'               => true,
+            'created_by'              => $creatorId,
+        ]);
+    }
+
+    /**
+     * Tentukan organization_id yang tepat untuk PersonRole pengurus sesuai gender.
+     */
+    public function resolvePengurusOrganizationId(string $gender): string
+    {
+        $slug = strtoupper($gender) === 'P' ? 'kepengasuhan-putri' : 'kepengasuhan-putra';
+
+        $org = Organization::where('slug', $slug)->first()
+            ?? Organization::where('slug', 'ponpes-al-fithroh')->first()
+            ?? Organization::first();
+
+        if ($org) {
+            return $org->id;
+        }
+
+        $created = Organization::create([
+            'id'        => Str::uuid()->toString(),
+            'name'      => 'Pondok Pesantren Al-Fithroh',
+            'slug'      => 'ponpes-al-fithroh',
+            'type'      => 'pondok',
+            'is_active' => true,
+        ]);
+
+        return $created->id;
+    }
+
+    /**
+     * Daftarkan atau lantik pengurus baru (dari akun User existing, dari Santri existing, atau manual).
+     * Menjaga 1 entitas Person agar tunggakan santri lama tetap utuh, dan opsional mengalihkan
+     * tagihan syahriah_pondok bulan pelantikan (jika belum dibayar) ke syahriah_pengurus.
+     *
+     * @return array{person: Person, switched_santri_bills: int, generated_pengurus_bill: int}
+     */
+    public function registerPengurus(
+        ?string $userId,
+        ?string $existingPersonId,
+        string $name,
+        string $gender,
+        ?string $phone,
+        string $validFrom,
+        string $billingStatus,
+        ?string $waivedNotes,
+        bool $switchCurrentMonthBill,
+        string $createdByUserId
+    ): array {
+        return DB::transaction(function () use (
+            $userId,
+            $existingPersonId,
+            $name,
+            $gender,
+            $phone,
+            $validFrom,
+            $billingStatus,
+            $waivedNotes,
+            $switchCurrentMonthBill,
+            $createdByUserId
+        ) {
+            $gender = strtoupper($gender) === 'P' ? 'P' : 'L';
+            $user = $userId ? User::findOrFail($userId) : null;
+
+            // 1. Tentukan entitas Person (prioritas: tautkan ke santri existing -> person milik user -> buat baru)
+            if ($existingPersonId) {
+                $person = Person::findOrFail($existingPersonId);
+                $gender = $person->gender ?: $gender;
+            } elseif ($user && $user->person_id && $user->person) {
+                $person = $user->person;
+                $person->gender = $gender;
+                if ($phone) {
+                    $person->phone = $phone;
+                }
+                $person->save();
+            } else {
+                $person = Person::create([
+                    'id'     => Str::uuid()->toString(),
+                    'name'   => trim($name),
+                    'gender' => $gender,
+                    'phone'  => $phone ?: null,
+                    'notes'  => 'Pengurus Pondok',
+                ]);
+            }
+
+            // 2. Hubungkan User ke Person jika berasal dari akun users
+            if ($user && $user->person_id !== $person->id) {
+                $user->person_id = $person->id;
+                $user->save();
+            }
+
+            // 3. Aktifkan / buat PersonRole(role_type = 'pengurus')
+            $orgId = $this->resolvePengurusOrganizationId($person->gender);
+            $role = PersonRole::where('person_id', $person->id)
+                ->where('role_type', 'pengurus')
+                ->latest('created_at')
+                ->first();
+
+            if ($role) {
+                $role->update([
+                    'organization_id'   => $orgId,
+                    'is_active'         => true,
+                    'enrollment_status' => 'aktif',
+                    'valid_from'        => $validFrom,
+                    'valid_until'       => null,
+                    'left_at'           => null,
+                ]);
+            } else {
+                PersonRole::create([
+                    'id'                => Str::uuid()->toString(),
+                    'person_id'         => $person->id,
+                    'organization_id'   => $orgId,
+                    'role_type'         => 'pengurus',
+                    'valid_from'        => $validFrom,
+                    'valid_until'       => null,
+                    'is_active'         => true,
+                    'enrollment_status' => 'aktif',
+                    'presence_status'   => 'mukim',
+                ]);
+            }
+
+            // 4. Terapkan status syahriah pengurus (wajib vs bebas)
+            $pengurusConfig = $this->getPengurusTariffConfigForGender($person->gender, $createdByUserId, true);
+            $this->applyPengurusWaivedStatus($person, $pengurusConfig, $billingStatus, $waivedNotes, $createdByUserId);
+
+            // 5. Pengalihan tagihan mulai bulan pelantikan & bulan-bulan ke depan yang sudah terlanjur terbit
+            //    (Tunggakan bulan-bulan SEBELUM pelantikan tetap utuh 100%; tagihan yang sudah dibayar di muka dilindungi!)
+            $switchedSantriBills    = 0;
+            $alreadyPaidFutureBills = 0;
+            $generatedPengurusBill  = 0;
+
+            if ($switchCurrentMonthBill) {
+                $pelantikanDate  = Carbon::parse($validFrom);
+                $pelantikanMonth = (int) $pelantikanDate->month;
+                $pelantikanYear  = (int) $pelantikanDate->year;
+
+                $excludedSantriConfigIds = BillingConfiguration::forSantri()
+                    ->where('exclude_active_pengurus', true)
+                    ->pluck('id')
+                    ->all();
+
+                $futureSantriBills = Bill::where('person_id', $person->id)
+                    ->where(function ($q) use ($excludedSantriConfigIds) {
+                        $q->where('bill_type', 'syahriah_pondok');
+                        if (!empty($excludedSantriConfigIds)) {
+                            $q->orWhereIn('billing_config_id', $excludedSantriConfigIds);
+                        }
+                    })
+                    ->where(function ($q) use ($pelantikanYear, $pelantikanMonth) {
+                        $q->where('period_year', '>', $pelantikanYear)
+                          ->orWhere(function ($sub) use ($pelantikanYear, $pelantikanMonth) {
+                              $sub->where('period_year', $pelantikanYear)
+                                  ->where('period_month', '>=', $pelantikanMonth);
+                          });
+                    })
+                    ->whereNotIn('status', ['cancelled', 'refunded', 'refund_requested'])
+                    ->get();
+
+                $alreadyPaidPeriods = [];
+
+                foreach ($futureSantriBills as $sb) {
+                    $hasPaid = (float) $sb->amount_paid > 0 || in_array($sb->status, ['paid', 'partial'], true);
+                    if ($hasPaid) {
+                        $alreadyPaidFutureBills++;
+                        if ($sb->period_year && $sb->period_month) {
+                            $alreadyPaidPeriods["{$sb->period_year}-{$sb->period_month}"] = true;
+                        }
+                        continue;
+                    }
+
+                    if (in_array($sb->status, ['unpaid', 'exempt'], true)) {
+                        $sb->status = 'cancelled';
+                        $sb->notes  = trim(($sb->notes ? $sb->notes . ' ' : '') . '[Dialihkan ke Syahriah Pengurus - Pelantikan]');
+                        $sb->save();
+                        $switchedSantriBills++;
+                    }
+                }
+
+                // Generate tagihan syahriah pengurus untuk bulan pelantikan + bulan-bulan ke depan yang batch pengurusnya sudah pernah digenerate
+                if ($pengurusConfig && $pengurusConfig->is_active && ((float) $pengurusConfig->amount > 0 || $billingStatus === 'bebas')) {
+                    $periodsToGenerate = [
+                        "{$pelantikanYear}-{$pelantikanMonth}" => ['year' => $pelantikanYear, 'month' => $pelantikanMonth],
+                    ];
+
+                    $existingPengurusFuturePeriods = Bill::where('billing_config_id', $pengurusConfig->id)
+                        ->where('bill_type', 'syahriah_pengurus')
+                        ->where(function ($q) use ($pelantikanYear, $pelantikanMonth) {
+                            $q->where('period_year', '>', $pelantikanYear)
+                              ->orWhere(function ($sub) use ($pelantikanYear, $pelantikanMonth) {
+                                  $sub->where('period_year', $pelantikanYear)
+                                      ->where('period_month', '>=', $pelantikanMonth);
+                              });
+                        })
+                        ->select('period_year', 'period_month')
+                        ->distinct()
+                        ->get();
+
+                    foreach ($existingPengurusFuturePeriods as $ep) {
+                        if ($ep->period_year && $ep->period_month) {
+                            $k = "{$ep->period_year}-{$ep->period_month}";
+                            $periodsToGenerate[$k] = ['year' => (int) $ep->period_year, 'month' => (int) $ep->period_month];
+                        }
+                    }
+
+                    foreach ($periodsToGenerate as $periodKey => $pInfo) {
+                        // Jangan buat tagihan pengurus ganda pada bulan yang sudah terlanjur dibayar di muka sebagai santri
+                        if (isset($alreadyPaidPeriods[$periodKey])) {
+                            continue;
+                        }
+
+                        $res = $this->generateBillsFromConfig(
+                            $pengurusConfig->id,
+                            $pInfo['month'],
+                            $pInfo['year'],
+                            $createdByUserId,
+                            null,
+                            $person->id
+                        );
+                        $generatedPengurusBill += (int) ($res['generated'] ?? 0);
+                    }
+                }
+            }
+
+            return [
+                'person'                    => $person->fresh(['activePengurusRole', 'userAccount']),
+                'switched_santri_bills'     => $switchedSantriBills,
+                'already_paid_future_bills' => $alreadyPaidFutureBills,
+                'generated_pengurus_bill'   => $generatedPengurusBill,
+            ];
+        });
+    }
+
+    /**
+     * Perbarui status syahriah/kepengurusan seorang pengurus: 'wajib' | 'bebas' | 'demisioner'.
+     * Jika status 'demisioner' & $cancelFutureUnpaidBills = true, tagihan syahriah_pengurus
+     * bulan-bulan SETELAH bulan demisioner yang masih unpaid akan otomatis dibatalkan (cancelled).
+     */
+    public function updatePengurusStatus(
+        string $personId,
+        string $status,
+        ?string $waivedNotes = null,
+        ?string $updatedByUserId = null,
+        bool $cancelFutureUnpaidBills = false,
+        ?string $demisionerDate = null
+    ): int {
+        return DB::transaction(function () use ($personId, $status, $waivedNotes, $updatedByUserId, $cancelFutureUnpaidBills, $demisionerDate) {
+            $person = Person::findOrFail($personId);
+            $actorId = $updatedByUserId ?: auth()->id() ?: User::value('id');
+            $role = PersonRole::where('person_id', $person->id)
+                ->where('role_type', 'pengurus')
+                ->latest('created_at')
+                ->first();
+
+            if ($status === 'demisioner') {
+                $effectiveDate = $demisionerDate ?: now()->toDateString();
+                if ($role) {
+                    $role->update([
+                        'is_active'         => false,
+                        'enrollment_status' => 'alumni',
+                        'valid_until'       => $effectiveDate,
+                        'left_at'           => $effectiveDate,
+                    ]);
+                }
+
+                $cancelledCount = 0;
+                if ($cancelFutureUnpaidBills) {
+                    $demDate = Carbon::parse($effectiveDate);
+                    $demYear = (int) $demDate->year;
+                    $demMonth = (int) $demDate->month;
+
+                    $futureUnpaid = Bill::where('person_id', $person->id)
+                        ->where('bill_type', 'syahriah_pengurus')
+                        ->where('status', 'unpaid')
+                        ->where('amount_paid', '<=', 0)
+                        ->where(function ($q) use ($demYear, $demMonth) {
+                            $q->where('period_year', '>', $demYear)
+                              ->orWhere(function ($sub) use ($demYear, $demMonth) {
+                                  $sub->where('period_year', $demYear)
+                                      ->where('period_month', '>', $demMonth);
+                              });
+                        })
+                        ->get();
+
+                    foreach ($futureUnpaid as $fb) {
+                        $fb->status = 'cancelled';
+                        $fb->notes  = trim(($fb->notes ? $fb->notes . ' ' : '') . '[Demisioner - Tagihan Dibatalkan]');
+                        $fb->save();
+                        $cancelledCount++;
+                    }
+                }
+
+                return $cancelledCount;
+            }
+
+            // Status 'wajib' atau 'bebas' -> pastikan role pengurus aktif
+            if ($role) {
+                $role->update([
+                    'is_active'         => true,
+                    'enrollment_status' => 'aktif',
+                    'valid_until'       => null,
+                    'left_at'           => null,
+                ]);
+            }
+
+            // Bersihkan exception waived lama pada semua tarif pengurus (mencegah orphan saat ganti gender L <-> P)
+            $allPengurusConfigIds = BillingConfiguration::forPengurus()->pluck('id')->all();
+            if (!empty($allPengurusConfigIds)) {
+                BillingException::whereIn('billing_config_id', $allPengurusConfigIds)
+                    ->where('person_id', $person->id)
+                    ->where('exception_type', 'waived')
+                    ->delete();
+            }
+
+            $pengurusConfig = $this->getPengurusTariffConfigForGender($person->gender, $actorId, true);
+            $this->applyPengurusWaivedStatus($person, $pengurusConfig, $status, $waivedNotes, $actorId);
+
+            return 0;
+        });
+    }
+
+    private function applyPengurusWaivedStatus(
+        Person $person,
+        BillingConfiguration $pengurusConfig,
+        string $billingStatus,
+        ?string $waivedNotes,
+        string $actorId
+    ): void {
+        if ($billingStatus === 'bebas') {
+            $exception = BillingException::firstOrNew([
+                'billing_config_id' => $pengurusConfig->id,
+                'person_id'         => $person->id,
+            ]);
+            if (!$exception->exists) {
+                $exception->id = Str::uuid()->toString();
+            }
+            $exception->exception_type = 'waived';
+            $exception->amount         = 0.00;
+            $exception->notes          = $waivedNotes ?: 'Bebas Syahriah Pengurus';
+            $exception->created_by     = $actorId;
+            $exception->save();
+        } else {
+            BillingException::where('billing_config_id', $pengurusConfig->id)
+                ->where('person_id', $person->id)
+                ->where('exception_type', 'waived')
+                ->delete();
+        }
+    }
+
+    /**
+     * Buat konfigurasi Event / Insidental khusus Pengurus (misal Akhirussanah, Haul, Ziarah)
+     * dan langsung generate tagihannya sesuai targetMode ('all_active' | 'wajib_only' | 'manual').
+     * Opsional menyalin dari Event Santri & otomatis mengaktifkan exclude_active_pengurus
+     * agar pengurus eks-santri tidak tertagih ganda.
+     *
+     * @return array{config: BillingConfiguration, generated: int, cancelled_santri_duplicates: int}
+     */
+    public function createPengurusEvent(
+        string $label,
+        int $year,
+        float $amountPutra,
+        float $amountPutri,
+        array $genders,
+        ?string $dueDate,
+        string $targetMode,
+        array $manualPersonIds,
+        ?string $sourceSantriConfigId,
+        bool $excludePengurusOnSourceSantri,
+        string $createdByUserId
+    ): array {
+        return DB::transaction(function () use (
+            $label,
+            $year,
+            $amountPutra,
+            $amountPutri,
+            $genders,
+            $dueDate,
+            $targetMode,
+            $manualPersonIds,
+            $sourceSantriConfigId,
+            $excludePengurusOnSourceSantri,
+            $createdByUserId
+        ) {
+            $genders = array_values(array_intersect(['L', 'P'], array_map('strtoupper', $genders)));
+            if (empty($genders)) {
+                $genders = ['L', 'P'];
+            }
+
+            $baseAmount = in_array('L', $genders, true) ? $amountPutra : $amountPutri;
+            $dueDayVal  = $dueDate ? (int) \Carbon\Carbon::parse($dueDate)->day : 10;
+
+            $config = BillingConfiguration::create([
+                'id'                      => Str::uuid()->toString(),
+                'type'                    => 'event_pengurus',
+                'label'                   => trim($label),
+                'amount'                  => $baseAmount,
+                'effective_from'          => now()->toDateString(),
+                'interval'                => 'event',
+                'due_day_type'            => $dueDate ? 'fixed_date' : 'none',
+                'due_day_value'           => $dueDayVal,
+                'due_date_specific'       => $dueDate ?: null,
+                'target_type'             => $targetMode === 'manual' ? 'individual' : 'all',
+                'target_filters'          => [
+                    'genders'                 => $genders,
+                    'event_year'              => $year,
+                    'amount_putra'            => $amountPutra,
+                    'amount_putri'            => $amountPutri,
+                    'target_mode'             => $targetMode,
+                    'source_santri_config_id' => $sourceSantriConfigId,
+                    'ids'                     => $targetMode === 'manual' ? array_values($manualPersonIds) : [],
+                ],
+                'target_audience'         => 'pengurus',
+                'is_visible_to_wali'      => false,
+                'exclude_active_pengurus' => false,
+                'can_be_installment'      => false,
+                'is_active'               => true,
+                'created_by'              => $createdByUserId,
+            ]);
+
+            $targetQuery = Person::activePengurus()
+                ->whereIn('gender', $genders);
+
+            if ($targetMode === 'manual') {
+                $targetQuery->whereIn('id', $manualPersonIds);
+            } elseif ($targetMode === 'wajib_only') {
+                $monthlyPengurusConfigIds = BillingConfiguration::forPengurus()
+                    ->where('type', 'syahriah_pengurus')
+                    ->pluck('id')
+                    ->all();
+
+                if (!empty($monthlyPengurusConfigIds)) {
+                    $waivedIds = BillingException::whereIn('billing_config_id', $monthlyPengurusConfigIds)
+                        ->where('exception_type', 'waived')
+                        ->pluck('person_id')
+                        ->unique()
+                        ->all();
+
+                    if (!empty($waivedIds)) {
+                        $targetQuery->whereNotIn('id', $waivedIds);
+                    }
+                }
+            }
+
+            $targets = $targetQuery->orderBy('name')->get();
+            $generated = 0;
+
+            foreach ($targets as $person) {
+                $amt = $person->gender === 'P' ? $amountPutri : $amountPutra;
+                $isZero = $amt <= 0;
+
+                Bill::create([
+                    'id'                => Str::uuid()->toString(),
+                    'person_id'         => $person->id,
+                    'bill_type'         => 'event_pengurus',
+                    'billing_config_id' => $config->id,
+                    'period_month'      => (int) now()->month,
+                    'period_year'       => $year,
+                    'amount'            => max(0.0, $amt),
+                    'amount_paid'       => 0.00,
+                    'status'            => $isZero ? 'exempt' : 'unpaid',
+                    'notes'             => $isZero ? '[BEBAS EVENT]' : null,
+                    'due_date'          => $dueDate ?: null,
+                    'created_by'        => $createdByUserId,
+                ]);
+                $generated++;
+            }
+
+            $cancelledSantriDuplicates = 0;
+            if ($sourceSantriConfigId && $excludePengurusOnSourceSantri) {
+                $sourceCfg = BillingConfiguration::forSantri()->find($sourceSantriConfigId);
+                if ($sourceCfg) {
+                    $sourceCfg->update(['exclude_active_pengurus' => true]);
+
+                    $targetIds = $targets->pluck('id')->all();
+                    if (!empty($targetIds)) {
+                        $dupBills = Bill::where('billing_config_id', $sourceCfg->id)
+                            ->whereIn('person_id', $targetIds)
+                            ->where('status', 'unpaid')
+                            ->where('amount_paid', '<=', 0)
+                            ->get();
+
+                        foreach ($dupBills as $db) {
+                            $db->status = 'cancelled';
+                            $db->notes  = trim(($db->notes ? $db->notes . ' ' : '') . '[Dialihkan ke Event Pengurus]');
+                            $db->save();
+                            $cancelledSantriDuplicates++;
+                        }
+                    }
+                }
+            }
+
+            return [
+                'config'                      => $config,
+                'generated'                   => $generated,
+                'cancelled_santri_duplicates' => $cancelledSantriDuplicates,
+            ];
+        });
+    }
+
+    /**
+     * Tambahkan pengurus susulan ke event pengurus yang sudah ada (bisa custom nominal atau bebas).
+     */
+    public function addPengurusToEvent(
+        string $configId,
+        string $personId,
+        ?float $customAmount,
+        bool $isExempt,
+        ?string $notes,
+        string $createdByUserId
+    ): ?Bill {
+        $config = BillingConfiguration::forPengurus()
+            ->where('type', 'event_pengurus')
+            ->findOrFail($configId);
+        $person = Person::findOrFail($personId);
+
+        $exists = Bill::where('billing_config_id', $config->id)
+            ->where('person_id', $person->id)
+            ->exists();
+
+        if ($exists) {
+            return null;
+        }
+
+        $filters = is_array($config->target_filters) ? $config->target_filters : [];
+        $defaultAmt = $person->gender === 'P'
+            ? (float) ($filters['amount_putri'] ?? $config->amount)
+            : (float) ($filters['amount_putra'] ?? $config->amount);
+
+        $amt = $isExempt ? 0.0 : ($customAmount !== null ? max(0.0, $customAmount) : $defaultAmt);
+        $year = (int) ($filters['event_year'] ?? ($config->due_date_specific ? $config->due_date_specific->year : now()->year));
+
+        return Bill::create([
+            'id'                => Str::uuid()->toString(),
+            'person_id'         => $person->id,
+            'bill_type'         => 'event_pengurus',
+            'billing_config_id' => $config->id,
+            'period_month'      => (int) now()->month,
+            'period_year'       => $year,
+            'amount'            => $amt,
+            'amount_paid'       => 0.00,
+            'status'            => ($isExempt || $amt <= 0) ? 'exempt' : 'unpaid',
+            'notes'             => $notes ?: (($isExempt || $amt <= 0) ? '[BEBAS EVENT]' : null),
+            'due_date'          => $config->due_date_specific?->toDateString(),
+            'created_by'        => $createdByUserId,
+        ]);
     }
 }
 

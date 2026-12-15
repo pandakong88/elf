@@ -206,6 +206,10 @@ class BillingManager extends Component
     public array   $recentSantriIds  = [];
     public bool    $showPaymentConfirmModal = false;
     public array   $previousSelectedBillIds = [];
+    public bool    $cashierFifoEnabled      = true;
+    public ?string $cashierFifoNotice       = null;
+    public string  $cashierFifoBudget       = '';
+    public ?int    $cashierOriginYear       = null;
 
     // Kasir: Modal Bukti Bayar / Kuitansi Kasir
     public bool    $showReceiptModal        = false;
@@ -2232,6 +2236,9 @@ class BillingManager extends Component
         $this->previousSelectedBillIds = [];
         $this->payAmount        = 0.00;
         $this->searchQuery      = '';
+        $this->cashierFifoNotice = null;
+        $this->cashierFifoBudget = '';
+        $this->cashierOriginYear = null;
 
         // Track recently selected santri (max 5, no duplicates)
         $this->recentSantriIds = array_values(array_unique(
@@ -2242,103 +2249,294 @@ class BillingManager extends Component
         }
     }
 
+    public function toggleCashierFifo(): void
+    {
+        $this->cashierFifoEnabled = !$this->cashierFifoEnabled;
+        $this->cashierFifoNotice = $this->cashierFifoEnabled
+            ? 'Mode FIFO Lintas Tahun aktif: memilih bulan baru akan otomatis mengikutsertakan tunggakan sebelumnya.'
+            : 'Mode Bebas aktif: kasir dapat memilih tagihan secara bebas tanpa urutan FIFO otomatis.';
+    }
+
+    public function dismissCashierFifoNotice(): void
+    {
+        $this->cashierFifoNotice = null;
+    }
+
+    public function jumpCashierToYear(int $targetYear): void
+    {
+        if ($this->cashierOriginYear === null) {
+            $this->cashierOriginYear = (int) $this->cashierYear;
+        }
+        $this->cashierYear = $targetYear;
+    }
+
+    public function jumpCashierBackToOriginYear(): void
+    {
+        $this->cashierYear = $this->cashierOriginYear ?? (int) now()->format('Y');
+        $this->cashierOriginYear = null;
+    }
+
+    public function incrementCashierYear(): void
+    {
+        $this->cashierYear++;
+    }
+
+    public function decrementCashierYear(): void
+    {
+        $this->cashierYear--;
+    }
+
+    public function setExactPayAmount(): void
+    {
+        $this->payAmount = $this->selectedBillsTotal;
+    }
+
+    public function selectCashierQuickMode(string $mode): void
+    {
+        if (!$this->selectedSantriId) {
+            return;
+        }
+
+        $this->cashierFifoNotice = null;
+
+        if ($mode === 'clear') {
+            $this->selectedBillIds = [];
+            $this->previousSelectedBillIds = [];
+            $this->payAmount = 0.00;
+            $this->cashierFifoBudget = '';
+            return;
+        }
+
+        $unpaid = $this->sortBillsFifo($this->unpaidBills);
+        $nowMonth = (int) now()->format('n');
+        $nowYear  = (int) now()->format('Y');
+
+        if ($mode === 'all_with_future') {
+            $ids = $unpaid->pluck('id')->map('strval')->values()->toArray();
+            $this->selectedBillIds = $ids;
+            $this->previousSelectedBillIds = $ids;
+            $this->payAmount = $this->selectedBillsTotal;
+            $this->cashierFifoNotice = count($ids) > 0
+                ? 'Seluruh ' . count($ids) . ' tagihan (termasuk periode mendatang) dipilih sekaligus.'
+                : 'Alhamdulillah, semua tagihan santri sudah lunas.';
+            return;
+        }
+
+        if ($mode === 'due_now') {
+            $dueBills = $unpaid->filter(function ($b) use ($nowMonth, $nowYear) {
+                return !$this->isBillFuturePeriod($b, $nowMonth, $nowYear);
+            });
+            $ids = $dueBills->pluck('id')->map('strval')->values()->toArray();
+            $this->selectedBillIds = $ids;
+            $this->previousSelectedBillIds = $ids;
+            $this->payAmount = $this->selectedBillsTotal;
+            $this->cashierFifoNotice = count($ids) > 0
+                ? count($ids) . ' tagihan tunggakan & bulan berjalan berhasil dipilih.'
+                : 'Tidak ada tagihan jatuh tempo s.d. bulan ini.';
+        }
+    }
+
+    /**
+     * Alokasi otomatis FIFO berdasarkan nominal uang yang diserahkan santri/wali.
+     */
+    public function applyCashierFifoBudget(): void
+    {
+        if (!$this->selectedSantriId) {
+            return;
+        }
+
+        $budget = (float) preg_replace('/[^0-9]/', '', (string) $this->cashierFifoBudget);
+        if ($budget <= 0) {
+            $this->toastWarning('Masukkan nominal uang terlebih dahulu (misal: 150000).');
+            return;
+        }
+
+        $ordered = $this->sortBillsFifo($this->unpaidBills);
+        if ($ordered->isEmpty()) {
+            $this->toastInfo('Santri ini tidak memiliki tagihan belum lunas.');
+            return;
+        }
+
+        $pickedIds = [];
+        $remainingBudget = $budget;
+        $fullCount = 0;
+        $partialCount = 0;
+        $totalPickedRemaining = 0.0;
+
+        foreach ($ordered as $bill) {
+            if ($remainingBudget <= 0) {
+                break;
+            }
+            $rem = max(0, (float) $bill->amount - (float) $bill->amount_paid);
+            if ($rem <= 0) {
+                continue;
+            }
+
+            $pickedIds[] = (string) $bill->id;
+            $totalPickedRemaining += $rem;
+
+            if ($remainingBudget >= $rem) {
+                $fullCount++;
+                $remainingBudget -= $rem;
+            } else {
+                $partialCount++;
+                $remainingBudget = 0;
+            }
+        }
+
+        $this->selectedBillIds = $pickedIds;
+        $this->previousSelectedBillIds = $pickedIds;
+        $this->payAmount = min($budget, $totalPickedRemaining);
+
+        $excess = max(0, $budget - $totalPickedRemaining);
+        $msg = "Auto-FIFO Rp " . number_format($this->payAmount, 0, ',', '.') . ": {$fullCount} tagihan Lunas"
+            . ($partialCount > 0 ? " + {$partialCount} tagihan Cicilan." : ".");
+        if ($excess > 0) {
+            $msg .= " (Lebih bayar Rp " . number_format($excess, 0, ',', '.') . " — nominal disesuaikan pas ke total tagihan).";
+        }
+
+        $this->cashierFifoNotice = $msg;
+        $this->toastSuccess($msg, 'Alokasi FIFO Diterapkan');
+    }
+
     public function updatedSelectedBillIds(): void
     {
+        $this->cashierFifoNotice = null;
+
+        if (!$this->cashierFifoEnabled) {
+            $this->selectedBillIds = array_values(array_unique($this->selectedBillIds));
+            $this->previousSelectedBillIds = $this->selectedBillIds;
+            $this->payAmount = $this->selectedBillsTotal;
+            return;
+        }
+
         // Group unpaid bills by unique config or bill_type
-        $unpaidGrouped = $this->unpaidBills->groupBy(function($b) {
+        $unpaidGrouped = $this->unpaidBills->groupBy(function ($b) {
             return $b->billing_config_id ? ('config_' . $b->billing_config_id) : ('type_' . $b->bill_type);
         });
 
-        // Added elements (newly checked)
-        $added = array_diff($this->selectedBillIds, $this->previousSelectedBillIds);
-        // Removed elements (newly unchecked)
+        $added   = array_diff($this->selectedBillIds, $this->previousSelectedBillIds);
         $removed = array_diff($this->previousSelectedBillIds, $this->selectedBillIds);
 
-        // Process added: auto-select prior unpaid bills of the same iuran/config
+        $autoAddedCount = 0;
+        $autoRemovedCount = 0;
+
+        // Process added: TRUE CROSS-YEAR FIFO auto-select prior unpaid bills of the same iuran/config
         foreach ($added as $billId) {
             $bill = Bill::with('config')->find($billId);
-            if (!$bill) continue;
-
-            $interval = $bill->config?->interval ?? '';
-            $isEvent = in_array($interval, ['once', 'insidental', 'event', 'sekali']) 
-                || in_array($bill->bill_type, ['kitab', 'pendaftaran', 'event_iuran', 'majek_pagi', 'majek_sore', 'majek']);
-
-            // Incidental / event / non-recurring bills are selected freely without FIFO
-            if ($isEvent) {
+            if (!$bill || $this->isNonFifoBill($bill)) {
                 continue;
             }
 
             $groupKey = $bill->billing_config_id ? ('config_' . $bill->billing_config_id) : ('type_' . $bill->bill_type);
-            if (isset($unpaidGrouped[$groupKey])) {
-                foreach ($unpaidGrouped[$groupKey] as $ub) {
-                    $ubInterval = $ub->config?->interval ?? '';
-                    $ubIsEvent = in_array($ubInterval, ['once', 'insidental', 'event', 'sekali']) 
-                        || in_array($ub->bill_type, ['kitab', 'pendaftaran', 'event_iuran', 'majek_pagi', 'majek_sore', 'majek']);
-                    if ($ubIsEvent) continue;
+            if (!isset($unpaidGrouped[$groupKey])) {
+                continue;
+            }
 
-                    $date1 = $ub->due_date ? $ub->due_date->toDateString() : sprintf('%04d-%02d-01', $ub->period_year, $ub->period_month ?: 1);
-                    $date2 = $bill->due_date ? $bill->due_date->toDateString() : sprintf('%04d-%02d-01', $bill->period_year, $bill->period_month ?: 1);
+            $targetRank = $this->billChronologyRank($bill);
 
-                    $isOlder = false;
-                    // FIFO auto-selection operates within the same year so advance payments can be processed independently
-                    if ($ub->period_year === $bill->period_year) {
-                        if ($date1 !== $date2) {
-                            $isOlder = $date1 < $date2;
-                        } else {
-                            $isOlder = $ub->created_at < $bill->created_at;
-                        }
-                    }
+            foreach ($unpaidGrouped[$groupKey] as $ub) {
+                if ($ub->id === $bill->id || $this->isNonFifoBill($ub)) {
+                    continue;
+                }
 
-                    if ($isOlder && !in_array($ub->id, $this->selectedBillIds)) {
-                        $this->selectedBillIds[] = $ub->id;
-                    }
+                $ubRank = $this->billChronologyRank($ub);
+                $isOlder = ($ubRank < $targetRank) || ($ubRank === $targetRank && $ub->created_at < $bill->created_at);
+
+                if ($isOlder && !in_array($ub->id, $this->selectedBillIds)) {
+                    $this->selectedBillIds[] = $ub->id;
+                    $autoAddedCount++;
                 }
             }
         }
 
-        // Process removed: auto-deselect succeeding unpaid bills of the same iuran/config
+        // Process removed: TRUE CROSS-YEAR FIFO auto-deselect succeeding unpaid bills of the same iuran/config
         foreach ($removed as $billId) {
             $bill = Bill::with('config')->find($billId);
-            if (!$bill) continue;
-
-            $interval = $bill->config?->interval ?? '';
-            $isEvent = in_array($interval, ['once', 'insidental', 'event', 'sekali']) 
-                || in_array($bill->bill_type, ['kitab', 'pendaftaran', 'event_iuran', 'majek_pagi', 'majek_sore', 'majek']);
-
-            if ($isEvent) {
+            if (!$bill || $this->isNonFifoBill($bill)) {
                 continue;
             }
 
             $groupKey = $bill->billing_config_id ? ('config_' . $bill->billing_config_id) : ('type_' . $bill->bill_type);
-            if (isset($unpaidGrouped[$groupKey])) {
-                foreach ($unpaidGrouped[$groupKey] as $ub) {
-                    $ubInterval = $ub->config?->interval ?? '';
-                    $ubIsEvent = in_array($ubInterval, ['once', 'insidental', 'event', 'sekali']) 
-                        || in_array($ub->bill_type, ['kitab', 'pendaftaran', 'event_iuran', 'majek_pagi', 'majek_sore', 'majek']);
-                    if ($ubIsEvent) continue;
+            if (!isset($unpaidGrouped[$groupKey])) {
+                continue;
+            }
 
-                    $date1 = $ub->due_date ? $ub->due_date->toDateString() : sprintf('%04d-%02d-01', $ub->period_year, $ub->period_month ?: 1);
-                    $date2 = $bill->due_date ? $bill->due_date->toDateString() : sprintf('%04d-%02d-01', $bill->period_year, $bill->period_month ?: 1);
+            $targetRank = $this->billChronologyRank($bill);
 
-                    $isNewer = false;
-                    if ($ub->period_year === $bill->period_year) {
-                        if ($date1 !== $date2) {
-                            $isNewer = $date1 > $date2;
-                        } else {
-                            $isNewer = $ub->created_at > $bill->created_at;
-                        }
-                    }
+            foreach ($unpaidGrouped[$groupKey] as $ub) {
+                if ($ub->id === $bill->id || $this->isNonFifoBill($ub)) {
+                    continue;
+                }
 
-                    if ($isNewer) {
-                        $this->selectedBillIds = array_diff($this->selectedBillIds, [$ub->id]);
-                    }
+                $ubRank = $this->billChronologyRank($ub);
+                $isNewer = ($ubRank > $targetRank) || ($ubRank === $targetRank && $ub->created_at > $bill->created_at);
+
+                if ($isNewer && in_array($ub->id, $this->selectedBillIds)) {
+                    $this->selectedBillIds = array_diff($this->selectedBillIds, [$ub->id]);
+                    $autoRemovedCount++;
                 }
             }
+        }
+
+        if ($autoAddedCount > 0) {
+            $this->cashierFifoNotice = "FIFO Otomatis: {$autoAddedCount} tagihan periode sebelumnya ikut dipilih agar urutan pelunasan tertib.";
+        } elseif ($autoRemovedCount > 0) {
+            $this->cashierFifoNotice = "FIFO Otomatis: {$autoRemovedCount} tagihan periode berikutnya ikut dibatalkan karena bulan sebelumnya belum dipilih.";
         }
 
         $this->selectedBillIds = array_values(array_unique($this->selectedBillIds));
         $this->previousSelectedBillIds = $this->selectedBillIds;
         $this->payAmount = $this->selectedBillsTotal;
+    }
+
+    private function isNonFifoBill(Bill $bill): bool
+    {
+        $interval = $bill->config?->interval ?? '';
+        return in_array($interval, ['once', 'insidental', 'event', 'sekali'])
+            || in_array($bill->bill_type, ['kitab', 'pendaftaran', 'event_iuran', 'majek_pagi', 'majek_sore', 'majek', 'pinjaman']);
+    }
+
+    private function billChronologyRank(Bill $bill): int
+    {
+        $y = (int) ($bill->period_year ?? 2000);
+        $m = (int) ($bill->period_month ?? 1);
+        $s = (int) ($bill->period_sub ?? 0);
+        return ($y * 10000) + ($m * 100) + $s;
+    }
+
+    private function isBillFuturePeriod(Bill $bill, int $nowMonth, int $nowYear): bool
+    {
+        if ($this->isNonFifoBill($bill)) {
+            return false;
+        }
+        $bYear = (int) ($bill->period_year ?? $nowYear);
+        $bMonth = (int) ($bill->period_month ?? 0);
+
+        if ($bYear > $nowYear) {
+            return true;
+        }
+        if ($bYear === $nowYear && $bMonth > $nowMonth) {
+            return true;
+        }
+        return false;
+    }
+
+    private function sortBillsFifo($bills)
+    {
+        return $bills->sort(function ($a, $b) {
+            $rankA = $this->billChronologyRank($a);
+            $rankB = $this->billChronologyRank($b);
+            if ($rankA !== $rankB) {
+                return $rankA <=> $rankB;
+            }
+            $dueA = $a->due_date ? $a->due_date->timestamp : PHP_INT_MAX;
+            $dueB = $b->due_date ? $b->due_date->timestamp : PHP_INT_MAX;
+            if ($dueA !== $dueB) {
+                return $dueA <=> $dueB;
+            }
+            return $a->created_at <=> $b->created_at;
+        })->values();
     }
 
     public function selectTunggakan(): void
@@ -2385,6 +2583,20 @@ class BillingManager extends Component
         }
 
         if (!empty($selectedAdd)) {
+            // Jika mode FIFO aktif, ikutkan tunggakan tahun sebelumnya untuk jenis iuran yang sama
+            if ($this->cashierFifoEnabled) {
+                $olderIds = Bill::where('person_id', $this->selectedSantriId)
+                    ->where('billing_config_id', $configId)
+                    ->where('period_year', '<', $this->cashierYear)
+                    ->whereIn('status', ['unpaid', 'partial'])
+                    ->pluck('id')
+                    ->toArray();
+                if (!empty($olderIds)) {
+                    $selectedAdd = array_values(array_unique(array_merge($olderIds, $selectedAdd)));
+                    $this->cashierFifoNotice = 'FIFO Otomatis: ' . count($olderIds) . ' tunggakan tahun sebelumnya ikut dipilih bersama periode tahun ' . $this->cashierYear . '.';
+                }
+            }
+
             $this->selectedBillIds = array_values(array_unique(array_merge($this->selectedBillIds, $selectedAdd)));
             $this->previousSelectedBillIds = $this->selectedBillIds;
             $this->payAmount = $this->selectedBillsTotal;
@@ -2408,10 +2620,23 @@ class BillingManager extends Component
             ->toArray();
 
         if (!empty($bills)) {
+            if ($this->cashierFifoEnabled) {
+                $olderIds = Bill::where('person_id', $this->selectedSantriId)
+                    ->where('billing_config_id', $configId)
+                    ->where('period_year', '<', $this->cashierYear)
+                    ->whereIn('status', ['unpaid', 'partial'])
+                    ->pluck('id')
+                    ->toArray();
+                if (!empty($olderIds)) {
+                    $bills = array_values(array_unique(array_merge($olderIds, $bills)));
+                    $this->cashierFifoNotice = 'FIFO Otomatis: ' . count($olderIds) . ' tunggakan tahun sebelumnya ikut dipilih bersama 1 tahun penuh ' . $this->cashierYear . '.';
+                }
+            }
+
             $this->selectedBillIds = array_values(array_unique(array_merge($this->selectedBillIds, $bills)));
             $this->previousSelectedBillIds = $this->selectedBillIds;
             $this->payAmount = $this->selectedBillsTotal;
-            $this->toastSuccess(count($bills) . ' tagihan tahun ' . $this->cashierYear . ' berhasil dipilih!');
+            $this->toastSuccess(count($bills) . ' tagihan berhasil dipilih!');
         } else {
             $this->toastInfo('Semua tagihan tahun ini sudah lunas atau dipilih.');
         }
@@ -2419,6 +2644,9 @@ class BillingManager extends Component
 
     protected function applyManagerRoleScope($query)
     {
+        // Isolasi penuh: Kasir Santri tidak pernah menampilkan tagihan Syahriah / Event Pengurus
+        $query->nonPengurusBills();
+
         $user = auth()->user();
         if (!$user) return $query;
 
@@ -2649,11 +2877,129 @@ class BillingManager extends Component
     public function getConfirmBillsProperty()
     {
         if (empty($this->selectedBillIds)) return collect();
-        return Bill::whereIn('id', $this->selectedBillIds)
+        $bills = Bill::whereIn('id', $this->selectedBillIds)
             ->whereIn('status', ['unpaid', 'partial'])
             ->with('config')
-            ->orderBy('due_date', 'asc')
             ->get();
+
+        return $this->sortBillsFifo($bills);
+    }
+
+    /**
+     * Ringkasan KPI saldo kasir untuk santri yang sedang dibuka.
+     */
+    public function getCashierSummaryProperty(): array
+    {
+        if (!$this->selectedSantriId) {
+            return [
+                'arrears_now_total'      => 0.0,
+                'arrears_now_count'      => 0,
+                'future_unpaid_total'    => 0.0,
+                'future_unpaid_count'    => 0,
+                'paid_this_year_total'   => 0.0,
+                'pending_transfer_count' => 0,
+                'oldest_unpaid_year'     => null,
+            ];
+        }
+
+        $nowMonth = (int) now()->format('n');
+        $nowYear  = (int) now()->format('Y');
+
+        $unpaid = $this->unpaidBills;
+        $arrearsNowTotal = 0.0;
+        $arrearsNowCount = 0;
+        $futureUnpaidTotal = 0.0;
+        $futureUnpaidCount = 0;
+        $oldestUnpaidYear = null;
+
+        foreach ($unpaid as $b) {
+            $rem = max(0, (float) $b->amount - (float) $b->amount_paid);
+            if ($rem <= 0) {
+                continue;
+            }
+            if ($b->period_year && ($oldestUnpaidYear === null || (int) $b->period_year < $oldestUnpaidYear)) {
+                $oldestUnpaidYear = (int) $b->period_year;
+            }
+            if ($this->isBillFuturePeriod($b, $nowMonth, $nowYear)) {
+                $futureUnpaidTotal += $rem;
+                $futureUnpaidCount++;
+            } else {
+                $arrearsNowTotal += $rem;
+                $arrearsNowCount++;
+            }
+        }
+
+        $paidThisYearTotal = (float) Bill::where('person_id', $this->selectedSantriId)
+            ->where('period_year', $this->cashierYear)
+            ->nonPengurusBills()
+            ->sum('amount_paid');
+
+        $pendingTransferCount = ManualTransferSubmission::where('person_id', $this->selectedSantriId)
+            ->where('status', 'pending')
+            ->count();
+
+        return [
+            'arrears_now_total'      => round($arrearsNowTotal, 2),
+            'arrears_now_count'      => $arrearsNowCount,
+            'future_unpaid_total'    => round($futureUnpaidTotal, 2),
+            'future_unpaid_count'    => $futureUnpaidCount,
+            'paid_this_year_total'   => round($paidThisYearTotal, 2),
+            'pending_transfer_count' => $pendingTransferCount,
+            'oldest_unpaid_year'     => $oldestUnpaidYear,
+        ];
+    }
+
+    /**
+     * Simulasi real-time alokasi FIFO dari payAmount terhadap tagihan terpilih.
+     */
+    public function getCashierAllocationPreviewProperty(): array
+    {
+        $bills = $this->confirmBills;
+        if ($bills->isEmpty() || $this->payAmount <= 0) {
+            return [
+                'full_count'        => 0,
+                'partial_count'     => 0,
+                'unallocated_count' => $bills->count(),
+                'partial_label'     => null,
+                'partial_remaining' => 0.0,
+            ];
+        }
+
+        $remainingPay = (float) $this->payAmount;
+        $fullCount = 0;
+        $partialCount = 0;
+        $unallocatedCount = 0;
+        $partialLabel = null;
+        $partialRemaining = 0.0;
+
+        foreach ($bills as $b) {
+            $due = max(0, (float) $b->amount - (float) $b->amount_paid);
+            if ($due <= 0) {
+                continue;
+            }
+            if ($remainingPay <= 0) {
+                $unallocatedCount++;
+                continue;
+            }
+            if ($remainingPay >= $due) {
+                $fullCount++;
+                $remainingPay -= $due;
+            } else {
+                $partialCount++;
+                $partialRemaining = round($due - $remainingPay, 2);
+                $partialLabel = ($b->config?->label ?? ucwords(str_replace('_', ' ', (string) $b->bill_type)))
+                    . ' (' . $b->period_formatted . ')';
+                $remainingPay = 0;
+            }
+        }
+
+        return [
+            'full_count'        => $fullCount,
+            'partial_count'     => $partialCount,
+            'unallocated_count' => $unallocatedCount,
+            'partial_label'     => $partialLabel,
+            'partial_remaining' => $partialRemaining,
+        ];
     }
 
     public function initiatePayment(): void
@@ -2877,6 +3223,12 @@ class BillingManager extends Component
             return;
         }
 
+        // ✅ SERVER-SIDE GUARD: Pembayaran Syahriah / Event Pengurus wajib dikelola di halaman Syahriah Pengurus
+        if ($payment->bill?->isPengurusBill()) {
+            $this->toastError('Pembayaran Syahriah / Event Pengurus hanya dapat dibatalkan melalui halaman Syahriah Pengurus dengan izin khusus.');
+            return;
+        }
+
         $canVoid = $isCentral 
             || ($user && $payment->logged_by === $user->id)
             || ($user && $user->hasPermissionTo('void-pembayaran'));
@@ -2947,6 +3299,12 @@ class BillingManager extends Component
         // ✅ SERVER-SIDE GUARD: Double-check — transaksi gateway tidak boleh di-void
         if (strtolower($payment->payment_method) === 'gateway_duitku') {
             $this->toastError('Transaksi yang dibayar via Payment Gateway tidak dapat dibatalkan dari sistem ini.');
+            $this->closeVoidModal();
+            return;
+        }
+
+        if ($payment->bill?->isPengurusBill()) {
+            $this->toastError('Pembayaran Syahriah / Event Pengurus hanya dapat dibatalkan melalui halaman Syahriah Pengurus dengan izin khusus.');
             $this->closeVoidModal();
             return;
         }
@@ -3681,6 +4039,15 @@ class BillingManager extends Component
         return $this->cashOpnameTotal - $systemCash;
     }
 
+    protected function canViewPengurusBilling(): bool
+    {
+        $user = auth()->user();
+        if (!$user || $user->isPengurusGenderBlocked()) {
+            return false;
+        }
+        return $user->hasRole('super-admin') || $user->can('view-tagihan-pengurus') || $user->can('manage-tagihan-pengurus');
+    }
+
     public function getSettlementCategoryOptionsProperty(): array
     {
         $base = [
@@ -3694,7 +4061,12 @@ class BillingManager extends Component
             'pocket_money'     => '💰 Titipan Uang Saku Santri',
         ];
 
-        $configs = BillingConfiguration::where('is_active', true)->whereNotNull('label')->pluck('label', 'type')->toArray();
+        if ($this->canViewPengurusBilling()) {
+            $base['syahriah_pengurus'] = '👔 Syahriah Pengurus';
+            $base['event_pengurus']    = '🎉 Event / Insidental Pengurus';
+        }
+
+        $configs = BillingConfiguration::forSantri()->where('is_active', true)->whereNotNull('label')->pluck('label', 'type')->toArray();
         foreach ($configs as $k => $lbl) {
             if (!isset($base[$k])) {
                 $base[$k] = '🏷️ ' . $lbl;
@@ -3715,6 +4087,10 @@ class BillingManager extends Component
         }
 
         if ($selected === 'syahriah_pondok' && in_array($targetKey, ['syahriah_putra', 'syahriah_putri', 'syahriah_pondok'])) {
+            return true;
+        }
+
+        if ($selected === 'syahriah_pengurus' && in_array($targetKey, ['syahriah_pengurus_putra', 'syahriah_pengurus_putri', 'syahriah_pengurus'])) {
             return true;
         }
 
@@ -3826,6 +4202,9 @@ class BillingManager extends Component
         $cashAmount = 0.0;
         $cashTrxCount = 0;
 
+        $canViewPengurus = $this->canViewPengurusBilling();
+        $pengurusScope   = $this->pengurusGenderScope();
+
         $categories = [
             'syahriah_putra' => ['key' => 'syahriah_putra', 'label' => 'Syahriah / SPP Pondok Putra', 'desc' => 'Operasional pesantren unit putra', 'amount' => 0.0, 'count' => 0, 'icon' => '🕌', 'color' => 'blue', 'santri_list' => []],
             'syahriah_putri' => ['key' => 'syahriah_putri', 'label' => 'Syahriah / SPP Pondok Putri', 'desc' => 'Operasional pesantren unit putri', 'amount' => 0.0, 'count' => 0, 'icon' => '🕌', 'color' => 'pink', 'santri_list' => []],
@@ -3837,6 +4216,16 @@ class BillingManager extends Component
             'pocket_money'   => ['key' => 'pocket_money', 'label' => 'Titipan Uang Saku Santri', 'desc' => 'Dana titipan uang jajan santri via portal', 'amount' => 0.0, 'count' => 0, 'icon' => '💰', 'color' => 'purple', 'santri_list' => []],
             'lainnya'        => ['key' => 'lainnya', 'label' => 'Iuran Lainnya / Insidental', 'desc' => 'Pendaftaran, kebersihan, & event', 'amount' => 0.0, 'count' => 0, 'icon' => '🏷️', 'color' => 'slate', 'santri_list' => []],
         ];
+
+        if ($canViewPengurus) {
+            if ($pengurusScope === null || $pengurusScope === 'L') {
+                $categories['syahriah_pengurus_putra'] = ['key' => 'syahriah_pengurus_putra', 'label' => 'Syahriah Pengurus Putra', 'desc' => 'Iuran bulanan pengurus unit putra', 'amount' => 0.0, 'count' => 0, 'icon' => '👔', 'color' => 'cyan', 'santri_list' => []];
+            }
+            if ($pengurusScope === null || $pengurusScope === 'P') {
+                $categories['syahriah_pengurus_putri'] = ['key' => 'syahriah_pengurus_putri', 'label' => 'Syahriah Pengurus Putri', 'desc' => 'Iuran bulanan pengurus unit putri', 'amount' => 0.0, 'count' => 0, 'icon' => '👔', 'color' => 'rose', 'santri_list' => []];
+            }
+            $categories['event_pengurus'] = ['key' => 'event_pengurus', 'label' => 'Event / Insidental Pengurus', 'desc' => 'Iuran kegiatan & event khusus pengurus', 'amount' => 0.0, 'count' => 0, 'icon' => '🎉', 'color' => 'teal', 'santri_list' => []];
+        }
 
         $dormitories = Dormitory::active()
             ->when($targetGender, fn($q, $g) => $q->where('gender', $g))
@@ -4006,10 +4395,17 @@ class BillingManager extends Component
                 $dormId = $activeAssignment?->room?->dormitory_id;
                 $roomName = $activeAssignment?->room?->name ?? '-';
                 $type = $bill?->bill_type ?? '';
+                if (in_array($type, Bill::PENGURUS_BILL_TYPES, true)) {
+                    if (!$canViewPengurus || ($pengurusScope !== null && $person?->gender !== $pengurusScope)) {
+                        continue;
+                    }
+                }
 
                 $targetKey = match ($type) {
                     'pocket_money'      => 'pocket_money',
                     'syahriah_pondok'   => ($person?->gender === 'P' ? 'syahriah_putri' : 'syahriah_putra'),
+                    'syahriah_pengurus' => ($person?->gender === 'P' ? 'syahriah_pengurus_putri' : 'syahriah_pengurus_putra'),
+                    'event_pengurus'    => 'event_pengurus',
                     'syahriah_madrasah' => 'madrasah',
                     'kitab'             => 'kitab',
                     'majek_pagi'        => 'majek_pagi',
@@ -4118,12 +4514,21 @@ class BillingManager extends Component
         $periodLabel = \Carbon\Carbon::parse($dateFrom)->locale('id')->translatedFormat('d M Y') . ' s/d ' . \Carbon\Carbon::parse($dateTo)->locale('id')->translatedFormat('d M Y');
 
         $totalBilledQuery = Bill::whereBetween('created_at', [$fromCarbon, $toCarbon])
+            ->when(!$canViewPengurus, fn($q) => $q->nonPengurusBills())
+            ->when($canViewPengurus && $pengurusScope !== null, function ($q) use ($pengurusScope) {
+                $q->where(function ($sub) use ($pengurusScope) {
+                    $sub->nonPengurusBills()
+                        ->orWhereHas('person', fn($pq) => $pq->where('gender', $pengurusScope));
+                });
+            })
             ->when($targetGender, fn($q, $g) => $q->whereHas('person', fn($pq) => $pq->where('gender', $g)));
 
         if (!empty($this->settlementCategoryFilter)) {
             $catFilter = $this->settlementCategoryFilter;
             if ($catFilter === 'syahriah_pondok') {
                 $totalBilledQuery->whereIn('bill_type', ['syahriah_pondok', 'syahriah_putra', 'syahriah_putri']);
+            } elseif ($catFilter === 'syahriah_pengurus') {
+                $totalBilledQuery->where('bill_type', 'syahriah_pengurus');
             } elseif ($catFilter === 'madrasah') {
                 $totalBilledQuery->whereIn('bill_type', ['syahriah_madrasah', 'madrasah']);
             } elseif ($catFilter === 'majek') {
@@ -4165,6 +4570,8 @@ class BillingManager extends Component
         $targetKey = match ($type) {
             'pocket_money'      => 'pocket_money',
             'syahriah_pondok'   => ($gender === 'P' ? 'syahriah_putri' : 'syahriah_putra'),
+            'syahriah_pengurus' => ($gender === 'P' ? 'syahriah_pengurus_putri' : 'syahriah_pengurus_putra'),
+            'event_pengurus'    => 'event_pengurus',
             'syahriah_madrasah' => 'madrasah',
             'kitab'             => 'kitab',
             'majek_pagi'        => 'majek_pagi',
@@ -4482,8 +4889,9 @@ class BillingManager extends Component
             ? Person::with(['roomAssignments.room.dormitory', 'madrasahEnrollments.kelas'])->find($this->selectedSantriId)
             : null;
 
-        // Bills lists with filter
+        // Bills lists with filter (khusus santri — kecualikan syahriah & event pengurus)
         $billsQuery = Bill::with(['person', 'config'])
+            ->nonPengurusBills()
             ->when($this->genderScope(), function ($q, $g) {
                 $q->whereHas('person', fn($pq) => $pq->where('gender', $g));
             })
@@ -4520,6 +4928,7 @@ class BillingManager extends Component
         }
 
         $exceptions = BillingException::with(['configuration', 'person'])
+            ->whereHas('configuration', fn($cq) => $cq->forSantri())
             ->whereHas('person', function ($q) {
                 $q->when($this->genderScope(), fn($sq, $g) => $sq->where('gender', $g));
             })
@@ -4583,7 +4992,7 @@ class BillingManager extends Component
         $user = auth()->user();
         $isCentral = $user && ($user->hasRole('super-admin') || $user->hasRole('admin') || $user->hasRole('pengasuh') || $user->hasRole('manajemen') || $user->hasRole('bendahara-pondok') || $user->hasRole('bendahara-pusat'));
 
-        $ratesQuery = BillingConfiguration::with('creator');
+        $ratesQuery = BillingConfiguration::forSantri()->with('creator');
 
         if (trim($this->rateSearchQuery) !== '') {
             $s = '%' . trim($this->rateSearchQuery) . '%';
@@ -4599,7 +5008,7 @@ class BillingManager extends Component
             $ratesQuery->where('is_active', false);
         }
 
-        $installmentConfigs = BillingConfiguration::where('is_active', true)
+        $installmentConfigs = BillingConfiguration::forSantri()->where('is_active', true)
             ->where('can_be_installment', true)
             ->get();
 
@@ -4647,8 +5056,8 @@ class BillingManager extends Component
 
         $activeConfigs = $ratesQuery->orderBy('is_active', 'desc')->orderBy('label')->paginate(10, ['*'], 'ratesPage');
 
-        // Configs specifically for Generator dropdown (Only active tariffs allowed to generate)
-        $generatorConfigs = BillingConfiguration::where('is_active', true)->orderBy('label')->get();
+        // Configs specifically for Generator dropdown (Only active santri tariffs allowed to generate)
+        $generatorConfigs = BillingConfiguration::forSantri()->where('is_active', true)->orderBy('label')->get();
         if (!$isCentral && $user) {
             $generatorConfigs = $generatorConfigs->filter($filterFunc);
         }
@@ -4818,8 +5227,9 @@ class BillingManager extends Component
             }
         }
 
-        // Fetch recorded payment logs (Riwayat Setoran)
+        // Fetch recorded payment logs (Riwayat Setoran Santri — kecualikan syahriah & event pengurus)
         $paymentsLogQuery = BillPayment::with(['bill.person', 'bill.config', 'logger'])
+            ->whereHas('bill', fn($bq) => $bq->nonPengurusBills())
             ->when($this->genderScope(), function ($q, $g) {
                 $q->whereHas('bill.person', fn($pq) => $pq->where('gender', $g));
             })
@@ -5041,7 +5451,7 @@ class BillingManager extends Component
 
         // Dropdown Lists for Advanced Filters
         $cashierUsers = User::whereIn('id', BillPayment::select('logged_by')->distinct())->orderBy('name')->get(['id', 'name']);
-        $payLogConfigs = BillingConfiguration::orderBy('label')->get(['id', 'label', 'type', 'interval']);
+        $payLogConfigs = BillingConfiguration::forSantri()->orderBy('label')->get(['id', 'label', 'type', 'interval']);
         $payLogDormitories = Dormitory::when($this->genderScope(), fn($q, $g) => $q->where('gender', $g))->orderBy('name')->get(['id', 'name', 'gender']);
         $payLogClasses = MadrasahKelas::where('is_active', true)->orderBy('name')->get(['id', 'name', 'academic_year']);
         $currentYear = (int) now()->format('Y');

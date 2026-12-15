@@ -245,6 +245,35 @@ class BuktiBayarController extends Controller
         $bill = $firstPayment->bill;
         $santri = $bill?->person;
 
+        // Privasi kuitansi Syahriah / Event Pengurus: wajib login & punya izin akses (sesuai gender scope)
+        $isPengurusReceipt = $payments->contains(fn ($p) => $p->bill?->isPengurusBill());
+        if ($isPengurusReceipt) {
+            $authUser = Auth::user();
+            $canSeePengurusReceipt = $authUser && (
+                $authUser->hasRole('super-admin')
+                || $authUser->can('view-tagihan-pengurus')
+                || $authUser->can('manage-tagihan-pengurus')
+            );
+
+            if (!$canSeePengurusReceipt) {
+                abort(403, 'Kuitansi Syahriah Pengurus bersifat internal dan memerlukan izin akses.');
+            }
+
+            $pengurusScope = $authUser->pengurusGenderScope();
+            if ($pengurusScope === '__BLOCKED__') {
+                abort(403, 'Akses kuitansi Syahriah Pengurus dibatasi ketat berdasarkan unit Putra/Putri. Akun Anda belum memiliki cakupan gender.');
+            }
+
+            if ($pengurusScope !== null) {
+                $hasOtherGender = $payments->contains(
+                    fn ($p) => $p->bill?->isPengurusBill() && $p->bill?->person?->gender !== $pengurusScope
+                );
+                if ($hasOtherGender) {
+                    abort(403, 'Kuitansi ini berada di luar cakupan unit/gender Anda.');
+                }
+            }
+        }
+
         $months = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
                    7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
 
@@ -295,8 +324,13 @@ class BuktiBayarController extends Controller
         $fromParam = request()->query('from', '');
         $referer = request()->headers->get('referer', '');
 
+        // 0. Pengurus receipt always returns to Syahriah Pengurus page
+        if ($isPengurusReceipt) {
+            $backUrl = route('keuangan.syahriah-pengurus');
+            $backLabel = 'Kembali ke Syahriah Pengurus';
+        }
         // 1. Explicitly came from portal wali or referer is portal-wali
-        if ($fromParam === 'portal-wali' || str_contains($referer, '/portal-wali')) {
+        elseif ($fromParam === 'portal-wali' || str_contains($referer, '/portal-wali')) {
             $backUrl = $santriPersonId ? route('portal-wali.dashboard', $santriPersonId) : route('portal-wali.search');
             $backLabel = 'Kembali ke Data Santri';
         }

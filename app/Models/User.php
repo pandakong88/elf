@@ -105,6 +105,47 @@ class User extends Authenticatable implements JWTSubject
     }
 
     // -------------------------------------------------------------------------
+    // Strict Gender Scope khusus Syahriah & Event Pengurus
+    // -------------------------------------------------------------------------
+
+    /**
+     * Cakupan gender ketat khusus fitur Syahriah & Event Pengurus:
+     * - HANYA 'super-admin' yang mengembalikan null (akses penuh Putra & Putri).
+     * - Role lain apa pun terkunci ke 'L' atau 'P' (dari nama role yang memuat putra/putri,
+     *   atau dari profil Person->gender miliknya).
+     * - Fail-closed: jika bukan super-admin dan tidak memiliki gender jelas, kembalikan '__BLOCKED__'.
+     */
+    public function pengurusGenderScope(): ?string
+    {
+        if ($this->hasRole('super-admin')) {
+            return null;
+        }
+
+        $roleNames = $this->getRoleNames()->map(fn ($r) => strtolower((string) $r));
+        $hasPutra  = $roleNames->contains(fn ($r) => str_contains($r, 'putra'));
+        $hasPutri  = $roleNames->contains(fn ($r) => str_contains($r, 'putri'));
+
+        if ($hasPutra && !$hasPutri) {
+            return 'L';
+        }
+        if ($hasPutri && !$hasPutra) {
+            return 'P';
+        }
+
+        $personGender = strtoupper((string) ($this->person?->gender ?? ''));
+        if (in_array($personGender, ['L', 'P'], true)) {
+            return $personGender;
+        }
+
+        return '__BLOCKED__';
+    }
+
+    public function isPengurusGenderBlocked(): bool
+    {
+        return $this->pengurusGenderScope() === '__BLOCKED__';
+    }
+
+    // -------------------------------------------------------------------------
     // Scopes
     // -------------------------------------------------------------------------
 

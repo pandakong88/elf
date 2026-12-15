@@ -60,6 +60,20 @@ class Person extends Model implements HasMedia
         return $this->hasMany(PersonRole::class)->where('is_active', true);
     }
 
+    public function activePengurusRole(): HasOne
+    {
+        return $this->hasOne(PersonRole::class, 'person_id')
+            ->where('role_type', 'pengurus')
+            ->where('is_active', true)
+            ->latest('valid_from');
+    }
+
+    public function pengurusRoles(): HasMany
+    {
+        return $this->hasMany(PersonRole::class, 'person_id')
+            ->where('role_type', 'pengurus');
+    }
+
     public function positions(): HasMany
     {
         return $this->hasMany(PersonPosition::class);
@@ -214,5 +228,42 @@ class Person extends Model implements HasMedia
         }
 
         return $q->exists();
+    }
+
+    public function isActivePengurus(?string $asOfDate = null): bool
+    {
+        $q = $this->roles()
+            ->where('role_type', 'pengurus')
+            ->where('is_active', true);
+
+        if ($asOfDate) {
+            $q->where(function (Builder $sub) use ($asOfDate) {
+                $sub->whereNull('valid_from')
+                    ->orWhereDate('valid_from', '<=', $asOfDate);
+            })->where(function (Builder $sub) use ($asOfDate) {
+                $sub->whereNull('valid_until')
+                    ->orWhereDate('valid_until', '>=', $asOfDate);
+            });
+        }
+
+        return $q->exists();
+    }
+
+    public function scopeActivePengurus(Builder $query, ?string $asOfDate = null): Builder
+    {
+        return $query->whereHas('roles', function (Builder $q) use ($asOfDate) {
+            $q->where('role_type', 'pengurus')
+              ->where('is_active', true);
+
+            if ($asOfDate) {
+                $q->where(function (Builder $sub) use ($asOfDate) {
+                    $sub->whereNull('valid_from')
+                        ->orWhereDate('valid_from', '<=', $asOfDate);
+                })->where(function (Builder $sub) use ($asOfDate) {
+                    $sub->whereNull('valid_until')
+                        ->orWhereDate('valid_until', '>=', $asOfDate);
+                });
+            }
+        });
     }
 }

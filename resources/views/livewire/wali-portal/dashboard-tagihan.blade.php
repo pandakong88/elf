@@ -156,14 +156,34 @@
             
             <!-- Summary Banner Status Tagihan -->
             @if($totalHarusDibayarNow <= 0)
-                <div class="bg-emerald-600 bg-gradient-to-br from-emerald-500 to-teal-700 text-white rounded-3xl p-5 shadow-sm text-center space-y-2" style="background-color: #059669;">
+                <div class="bg-emerald-600 bg-gradient-to-br from-emerald-500 to-teal-700 text-white rounded-3xl p-5 shadow-sm text-center space-y-2.5" style="background-color: #059669;">
                     <div class="w-12 h-12 rounded-full bg-white/20 text-white text-2xl flex items-center justify-center mx-auto">
                         ✓
                     </div>
-                    <h3 class="text-base font-black">Alhamdulillah, Semua Tagihan Lunas!</h3>
+                    <h3 class="text-base font-black">
+                        @if(($totalFutureUnpaid ?? 0) > 0)
+                            Alhamdulillah, Tagihan s.d. {{ $currentMonthName }} {{ $currentYear }} Lunas!
+                        @else
+                            Alhamdulillah, Semua Tagihan Lunas!
+                        @endif
+                    </h3>
                     <p class="text-xs text-emerald-100 max-w-xs mx-auto leading-relaxed">
                         Tidak ada tagihan tertunggak untuk ananda {{ $santri->name }}. Terima kasih atas pembayarannya.
                     </p>
+                    @if(($totalFutureUnpaid ?? 0) > 0)
+                        <div class="pt-1 space-y-2 max-w-sm mx-auto">
+                            <div class="text-[11px] bg-white/15 border border-white/25 rounded-2xl px-3.5 py-2 text-emerald-50 leading-relaxed">
+                                📅 Tersedia <strong>{{ $futureUnpaidList->count() }} tagihan periode mendatang</strong>
+                                (<strong>Rp {{ number_format($totalFutureUnpaid, 0, ',', '.') }}</strong>) yang sudah dapat dilunasi di muka.
+                            </div>
+                            <button type="button"
+                                    wire:click="openFuturePaymentTab"
+                                    class="w-full py-2.5 px-4 bg-white hover:bg-emerald-50 text-emerald-800 font-black rounded-2xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs">
+                                <span>Bayar di Muka Sekarang</span>
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </button>
+                        </div>
+                    @endif
                 </div>
             @else
                 <div class="bg-slate-900 bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-3xl p-5 shadow-sm space-y-3 border border-slate-700" style="background-color: #0f172a;">
@@ -184,6 +204,13 @@
                         <div class="text-xs text-amber-200 bg-amber-500/20 p-2.5 rounded-xl border border-amber-500/30 flex items-center gap-2">
                             <span>⚠️</span>
                             <span>Termasuk tunggakan bulan lalu sebesar <strong>Rp {{ number_format($totalPastTunggakan, 0, ',', '.') }}</strong></span>
+                        </div>
+                    @endif
+
+                    @if(($totalFutureUnpaid ?? 0) > 0)
+                        <div class="text-[11px] text-sky-200 bg-sky-500/15 p-2.5 rounded-xl border border-sky-400/30 flex items-center gap-2">
+                            <span>📅</span>
+                            <span>Tersedia juga <strong>{{ $futureUnpaidList->count() }} tagihan periode mendatang</strong> sebesar <strong>Rp {{ number_format($totalFutureUnpaid, 0, ',', '.') }}</strong> (bukan tunggakan, bisa dilunasi di muka).</span>
                         </div>
                     @endif
 
@@ -371,6 +398,104 @@
                         </div>
                     </div>
                 @endif
+
+                <!-- 4. Tagihan Periode Mendatang (Bukan Tunggakan — Dapat Dilunasi di Muka) -->
+                @if($futureBills->isNotEmpty())
+                    <div class="bg-sky-50/70 dark:bg-sky-950/20 border border-sky-200/80 dark:border-sky-900/60 rounded-3xl p-4 space-y-2.5 shadow-xs">
+                        <div class="flex items-start justify-between gap-2 pb-1.5 border-b border-sky-200/70 dark:border-sky-900/50">
+                            <div>
+                                <div class="text-xs font-black text-sky-900 dark:text-sky-200 uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
+                                    <span>📅</span>
+                                    <span>Tagihan Periode Mendatang ({{ $futureBills->count() }})</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800 normal-case">
+                                        Bukan Tunggakan
+                                    </span>
+                                </div>
+                                <p class="text-[10px] text-sky-700/90 dark:text-sky-400 mt-0.5">
+                                    Belum jatuh tempo &bull; dapat dilunasi lebih awal (termasuk penyelesaian akhir tahun).
+                                </p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                @if(($totalFutureUnpaid ?? 0) > 0)
+                                    <span class="text-xs font-black text-sky-800 dark:text-sky-300">
+                                        Rp {{ number_format($totalFutureUnpaid, 0, ',', '.') }}
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-600 text-white rounded-lg text-[10px] font-black">
+                                        ✓ Lunas Semua
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            @foreach($futureBills as $bill)
+                                @php
+                                    $isPaid = $bill->status === 'paid';
+                                    $isPartial = $bill->status === 'partial';
+                                    $remaining = max(0, $bill->amount - $bill->amount_paid);
+                                    $isPending = in_array((string)$bill->id, $pendingTransferBillIds ?? []);
+                                @endphp
+                                <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 text-xs {{ $isPaid ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/50' : ($isPending ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-300 dark:border-amber-700/60' : 'bg-white dark:bg-slate-900 border-sky-200/70 dark:border-sky-900/50') }}">
+                                    <div class="min-w-0">
+                                        <div class="font-extrabold flex items-center gap-1.5 flex-wrap {{ $isPaid ? 'text-emerald-900 dark:text-emerald-200' : 'text-slate-900 dark:text-white' }}">
+                                            <span>{{ $this->getBillDisplayName($bill) }}</span>
+                                            @if($isPending)
+                                                <span class="px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-md text-[9px] font-black">
+                                                    ⏳ Menunggu Verifikasi
+                                                </span>
+                                            @elseif(!$isPaid)
+                                                <span class="px-1.5 py-0.5 bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-sky-300 rounded-md text-[9px] font-extrabold">
+                                                    Tagihan Mendatang
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            Periode: {{ $this->getBillPeriodLabel($bill) }}
+                                            @if(!empty($bill->notes))
+                                                <span class="block text-[10px] text-amber-600 dark:text-amber-400 font-medium mt-0.5">📌 {{ $bill->notes }}</span>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    <div class="text-right shrink-0">
+                                        @if($isPaid)
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase">
+                                                ✓ Lunas di Muka
+                                            </span>
+                                        @elseif($isPending)
+                                            <span class="font-black text-amber-600 dark:text-amber-400 text-sm block">
+                                                Rp {{ number_format($remaining, 0, ',', '.') }}
+                                            </span>
+                                            <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 block">Sedang diproses</span>
+                                        @elseif($isPartial)
+                                            <span class="font-black text-sky-800 dark:text-sky-300 text-sm block">
+                                                Rp {{ number_format($remaining, 0, ',', '.') }}
+                                            </span>
+                                            <span class="text-[10px] font-bold text-sky-600 dark:text-sky-400 block">Cicilan sebagian</span>
+                                        @else
+                                            <span class="font-black text-sky-900 dark:text-sky-200 text-sm block">
+                                                Rp {{ number_format($remaining, 0, ',', '.') }}
+                                            </span>
+                                            <span class="text-[10px] font-bold text-sky-600 dark:text-sky-400 block">Belum jatuh tempo</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+
+                        @if(($totalFutureUnpaid ?? 0) > 0)
+                            <div class="pt-1">
+                                <button type="button"
+                                        wire:click="openFuturePaymentTab"
+                                        class="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-extrabold rounded-2xl transition-all shadow-xs flex items-center justify-center gap-1.5 text-xs">
+                                    <span>Bayar Tagihan Mendatang / di Muka</span>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                @endif
             </div>
 
         </div>
@@ -416,6 +541,14 @@
                                     class="font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 transition-all active:scale-95 flex items-center gap-1">
                                 <svg class="w-3 h-3 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                                 <span>Semua Bulan Ini</span>
+                            </button>
+                        @endif
+                        @if($futureUnpaidList->isNotEmpty())
+                            <button type="button"
+                                    wire:click="selectQuickMode('all_with_future')"
+                                    class="font-bold text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800 transition-all active:scale-95 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-sky-600 dark:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                <span>Semua + Mendatang</span>
                             </button>
                         @endif
                         <button type="button" 
@@ -682,7 +815,10 @@
                                         class="w-full p-2.5 sm:p-3 flex items-center justify-between text-left text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100/60 dark:hover:bg-slate-900/60 transition-all">
                                     <span class="flex items-center gap-1.5">
                                         <span>📅</span>
-                                        <span>Bayar di Muka Bulan Depan ({{ $futureUnpaidList->count() }} Tagihan)</span>
+                                        <span>Tagihan Mendatang / Bayar di Muka ({{ $futureUnpaidList->count() }} Tagihan)</span>
+                                        <span class="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                                            Bukan Tunggakan
+                                        </span>
                                     </span>
                                     <span class="text-xs text-slate-400 transform transition-transform duration-200 {{ $showFutureBills ? 'rotate-180' : '' }}">
                                         ▼
@@ -728,7 +864,12 @@
                                                             </span>
                                                         </div>
                                                         <div class="text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1 mt-0.5 flex-wrap">
-                                                            <span>{{ $this->getBillPeriodLabel($bill) }}</span>
+                                                            <span class="inline-flex items-center gap-1.5">
+                                                                <span>{{ $this->getBillPeriodLabel($bill) }}</span>
+                                                                <span class="px-1.5 py-0.5 bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-sky-300 rounded text-[9px] font-extrabold">
+                                                                    📅 Tagihan Mendatang
+                                                                </span>
+                                                            </span>
                                                             @if($isPending)
                                                                 <span class="px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded text-[9px] font-black">
                                                                     ⏳ Sedang Diverifikasi
