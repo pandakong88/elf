@@ -129,18 +129,92 @@ class SuratTagihanManager extends Component
         $this->loadPreview($service);
     }
 
-    public function updatedTargetMonth(): void
+    public function updatedTargetMonth(BillingNoticeService $service): void
     {
         $this->enforceMinimumTargetPeriod();
+        $this->lastGenerateInfo = null;
+        $this->loadPreview($service);
     }
 
-    public function updatedTargetYear(): void
+    public function updatedTargetYear(BillingNoticeService $service): void
     {
         $this->enforceMinimumTargetPeriod();
+        $this->lastGenerateInfo = null;
+        $this->loadPreview($service);
+    }
+
+    public function updatedGenderFilter(BillingNoticeService $service): void
+    {
+        $effectiveScope = $this->effectiveGenderScope();
+        if ($this->dormitoryId !== '' && $effectiveScope) {
+            $validDorm = Dormitory::where('id', $this->dormitoryId)
+                ->where('gender', $effectiveScope)
+                ->exists();
+            if (!$validDorm) {
+                $this->dormitoryId = '';
+            }
+        }
+        $this->lastGenerateInfo = null;
+        $this->loadPreview($service);
+    }
+
+    public function updatedDormitoryId(BillingNoticeService $service): void
+    {
+        $this->lastGenerateInfo = null;
+        $this->loadPreview($service);
+    }
+
+    public function updatedKelasId(BillingNoticeService $service): void
+    {
+        $this->loadPreview($service);
+    }
+
+    public function updatedMinTotal(BillingNoticeService $service): void
+    {
+        if (!is_numeric($this->minTotal) || (float) $this->minTotal < 1) {
+            $this->minTotal = 1;
+        }
+        $this->loadPreview($service);
+    }
+
+    public function updatedIncludedConfigIds(BillingNoticeService $service): void
+    {
+        $this->lastGenerateInfo = null;
+        $this->loadPreview($service);
+    }
+
+    public function updatedIncludeEventBills(BillingNoticeService $service): void
+    {
+        $this->loadPreview($service);
+    }
+
+    public function updatedIncludeMajek(BillingNoticeService $service): void
+    {
+        $this->lastGenerateInfo = null;
+        $this->loadPreview($service);
+    }
+
+    public function updatedIncludeLoans(BillingNoticeService $service): void
+    {
+        if (!$this->includeLoans) {
+            $this->includePrivateLoans = false;
+        }
+        $this->loadPreview($service);
+    }
+
+    public function updatedIncludePrivateLoans(BillingNoticeService $service): void
+    {
+        $this->loadPreview($service);
+    }
+
+    public function updatedIncludeUnconfiguredBills(BillingNoticeService $service): void
+    {
+        $this->loadPreview($service);
     }
 
     public function updatedIncludeUpcomingSemester(BillingNoticeService $service): void
     {
+        $this->lastGenerateInfo = null;
         $this->loadPreview($service);
     }
 
@@ -254,7 +328,7 @@ class SuratTagihanManager extends Component
     }
 
     /**
-     * Generate tagihan rutin bulan mendatang s.d. target periode (menghormati gender scope).
+     * Generate tagihan rutin bulan mendatang s.d. target periode (menghormati gender scope & irisan komplek).
      */
     public function generateUpcomingBills(BillingNoticeService $service): void
     {
@@ -266,26 +340,38 @@ class SuratTagihanManager extends Component
         }
 
         try {
+            $effectiveScope = $this->effectiveGenderScope();
+            $selectedDormId = $this->dormitoryId ?: null;
+
             $res = $service->generateUpcomingBillsUpTo(
                 configIds: $this->includedConfigIds,
                 targetMonth: $this->targetMonth,
                 targetYear: $this->targetYear,
                 includeMajek: $this->includeMajek,
                 createdByUserId: (string) auth()->id(),
-                genderScope: $this->effectiveGenderScope(),
+                genderScope: $effectiveScope,
                 includeUpcomingSemester: $this->includeUpcomingSemester,
+                dormitoryId: $selectedDormId,
             );
 
             $targetLabel = BillingNoticeBatch::monthName($this->targetMonth) . ' ' . $this->targetYear;
-            $unitSuffix = match ($this->effectiveGenderScope()) {
-                'L' => ' (Unit Putra)',
-                'P' => ' (Unit Putri)',
-                default => '',
-            };
+            $scopeParts = [];
+            if ($effectiveScope === 'L') {
+                $scopeParts[] = 'Unit Putra';
+            } elseif ($effectiveScope === 'P') {
+                $scopeParts[] = 'Unit Putri';
+            }
+            if ($selectedDormId) {
+                $dormName = Dormitory::where('id', $selectedDormId)->value('name');
+                if ($dormName) {
+                    $scopeParts[] = $dormName;
+                }
+            }
+            $scopeSuffix = !empty($scopeParts) ? ' (' . implode(' • ', $scopeParts) . ')' : '';
             $semNote = $this->includeUpcomingSemester
                 ? ' (termasuk semesteran/tahunan)'
                 : ' — khusus bulanan & Majek (semesteran/tahunan aman tidak ikut diterbitkan)';
-            $this->lastGenerateInfo = "Berhasil menerbitkan {$res['generated']} tagihan baru s.d. {$targetLabel}{$unitSuffix} ({$res['skipped']} sudah ada sebelumnya){$semNote}.";
+            $this->lastGenerateInfo = "Berhasil menerbitkan {$res['generated']} tagihan baru s.d. {$targetLabel}{$scopeSuffix} ({$res['skipped']} sudah ada sebelumnya){$semNote}.";
             $this->toastSuccess($this->lastGenerateInfo, 'Tagihan Mendatang Diterbitkan');
 
             $this->loadPreview($service);
@@ -861,6 +947,49 @@ class SuratTagihanManager extends Component
         $nowYear = (int) now()->format('Y');
         $yearOptions = range($nowYear, $nowYear + 2);
 
+        $unitScopeLabel = match ($effectiveScope) {
+            'L' => 'Khusus Putra',
+            'P' => 'Khusus Putri',
+            default => 'Semua Unit (Putra & Putri)',
+        };
+        $selectedDormitoryName = $this->dormitoryId
+            ? ($dormitories->firstWhere('id', $this->dormitoryId)?->name ?? 'Komplek Terpilih')
+            : 'Semua Komplek';
+
+        $checkedIdsSet = array_flip(array_map('strval', $this->includedConfigIds));
+        $generatableConfigsCount = $configs->filter(function ($cfg) use ($checkedIdsSet) {
+            if (!isset($checkedIdsSet[(string) $cfg->id])) {
+                return false;
+            }
+            $interval = $cfg->interval ?? 'monthly';
+            if (in_array($interval, ['once', 'insidental', 'event', 'sekali'], true)) {
+                return false;
+            }
+            if (!$this->includeUpcomingSemester && in_array($interval, ['semester', '2x_yearly', 'yearly'], true)) {
+                return false;
+            }
+            return true;
+        })->count();
+
+        $generateSourceParts = [];
+        if ($generatableConfigsCount > 0) {
+            $generateSourceParts[] = "{$generatableConfigsCount} iuran rutin";
+        }
+        if ($this->includeMajek) {
+            $generateSourceParts[] = 'Majek';
+        }
+        $generateSourceSummary = !empty($generateSourceParts)
+            ? implode(' + ', $generateSourceParts)
+            : 'Belum ada iuran rutin/Majek dicentang';
+
+        $generateButtonScope = $this->dormitoryId
+            ? $selectedDormitoryName
+            : match ($effectiveScope) {
+                'L' => 'Putra',
+                'P' => 'Putri',
+                default => 'Semua Unit',
+            };
+
         return view('livewire.keuangan.surat-tagihan-manager', [
             'lockedScope'              => $lockedScope,
             'configs'                  => $configs,
@@ -880,6 +1009,11 @@ class SuratTagihanManager extends Component
             'yearOptions'              => $yearOptions,
             'currentMonthLabel'        => BillingNoticeBatch::monthName((int) now()->format('m')) . ' ' . now()->format('Y'),
             'targetPeriodLabel'        => BillingNoticeBatch::monthName($this->targetMonth) . ' ' . $this->targetYear,
+            'unitScopeLabel'           => $unitScopeLabel,
+            'selectedDormitoryName'    => $selectedDormitoryName,
+            'generateSourceSummary'    => $generateSourceSummary,
+            'generatableConfigsCount'  => $generatableConfigsCount,
+            'generateButtonScope'      => $generateButtonScope,
             'noticeService'            => $service,
         ])->layout('layouts.app');
     }

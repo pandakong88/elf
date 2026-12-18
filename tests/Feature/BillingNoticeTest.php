@@ -613,4 +613,149 @@ class BillingNoticeTest extends TestCase
             \Carbon\Carbon::setTestNow();
         }
     }
+
+    public function test_generate_upcoming_bills_intersects_dormitory_filter_and_auto_refreshes_preview(): void
+    {
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 18, 9, 0, 0));
+
+        try {
+            $dormPutriA = \App\Modules\Kepengasuhan\Models\Dormitory::create([
+                'id'              => Str::uuid()->toString(),
+                'organization_id' => $this->pondok->id,
+                'name'            => 'Komplek Putri A',
+                'gender'          => 'P',
+                'is_active'       => true,
+            ]);
+            $dormPutriB = \App\Modules\Kepengasuhan\Models\Dormitory::create([
+                'id'              => Str::uuid()->toString(),
+                'organization_id' => $this->pondok->id,
+                'name'            => 'Komplek Putri B',
+                'gender'          => 'P',
+                'is_active'       => true,
+            ]);
+            $dormPutra = \App\Modules\Kepengasuhan\Models\Dormitory::create([
+                'id'              => Str::uuid()->toString(),
+                'organization_id' => $this->pondok->id,
+                'name'            => 'Komplek Putra 1',
+                'gender'          => 'L',
+                'is_active'       => true,
+            ]);
+
+            $roomA = \App\Modules\Kepengasuhan\Models\Room::create([
+                'id' => Str::uuid()->toString(), 'dormitory_id' => $dormPutriA->id, 'name' => 'A1', 'capacity' => 10, 'is_active' => true,
+            ]);
+            $roomB = \App\Modules\Kepengasuhan\Models\Room::create([
+                'id' => Str::uuid()->toString(), 'dormitory_id' => $dormPutriB->id, 'name' => 'B1', 'capacity' => 10, 'is_active' => true,
+            ]);
+            $roomL = \App\Modules\Kepengasuhan\Models\Room::create([
+                'id' => Str::uuid()->toString(), 'dormitory_id' => $dormPutra->id, 'name' => 'L1', 'capacity' => 10, 'is_active' => true,
+            ]);
+
+            $santriA = $this->createSantri('Aisyah Komplek A', 'P', 'aktif');
+            $santriB = $this->createSantri('Fatimah Komplek B', 'P', 'aktif');
+            $santriL = $this->createSantri('Zaid Putra', 'L', 'aktif');
+
+            foreach ([[$santriA, $roomA], [$santriB, $roomB], [$santriL, $roomL]] as [$person, $room]) {
+                \App\Modules\Kepengasuhan\Models\RoomAssignment::create([
+                    'id'         => Str::uuid()->toString(),
+                    'room_id'    => $room->id,
+                    'person_id'  => $person->id,
+                    'valid_from' => now()->subMonths(6)->toDateString(),
+                    'is_active'  => true,
+                ]);
+            }
+
+            // Config Kas Komplek A (hanya target Komplek Putri A) & Kas Komplek B (hanya target Komplek Putri B)
+            $kasA = BillingConfiguration::create([
+                'id'                 => Str::uuid()->toString(),
+                'type'               => 'kas_komplek',
+                'label'              => 'Kas Komplek A',
+                'amount'             => 10000,
+                'effective_from'     => now()->subYear()->toDateString(),
+                'interval'           => 'monthly',
+                'target_type'        => 'dormitory',
+                'target_filters'     => ['ids' => [$dormPutriA->id]],
+                'target_audience'    => 'santri',
+                'is_visible_to_wali' => true,
+                'is_active'          => true,
+                'created_by'         => $this->superAdmin->id,
+            ]);
+            $kasB = BillingConfiguration::create([
+                'id'                 => Str::uuid()->toString(),
+                'type'               => 'kas_komplek',
+                'label'              => 'Kas Komplek B',
+                'amount'             => 15000,
+                'effective_from'     => now()->subYear()->toDateString(),
+                'interval'           => 'monthly',
+                'target_type'        => 'dormitory',
+                'target_filters'     => ['ids' => [$dormPutriB->id]],
+                'target_audience'    => 'santri',
+                'is_visible_to_wali' => true,
+                'is_active'          => true,
+                'created_by'         => $this->superAdmin->id,
+            ]);
+
+            // Daftarkan Majek untuk Santri A dan Santri B pada Jan 2027
+            foreach ([$santriA, $santriB] as $p) {
+                MajekRegistration::create([
+                    'id'            => Str::uuid()->toString(),
+                    'person_id'     => $p->id,
+                    'month'         => 1,
+                    'year'          => 2027,
+                    'session_pagi'  => true,
+                    'session_sore'  => false,
+                    'amount_pagi'   => 100000,
+                    'amount_sore'   => 100000,
+                    'registered_by' => $this->superAdmin->id,
+                ]);
+            }
+
+            // 1. Livewire SuratTagihanManager: pilih Putri + Komplek Putri A + s.d. Jan 2027, lalu klik Generate!
+            $lw = Livewire::actingAs($this->superAdmin)
+                ->test(SuratTagihanManager::class)
+                ->set('genderFilter', 'P')
+                ->set('dormitoryId', $dormPutriA->id)
+                ->set('targetMonth', 1)
+                ->set('targetYear', 2027)
+                ->call('generateUpcomingBills');
+
+            // Santri A (Komplek A) harus dapat: Syahriah (Des+Jan), Kas Komplek A (Des+Jan), Majek Pagi (Jan)
+            $this->assertEquals(2, Bill::where('person_id', $santriA->id)->where('billing_config_id', $this->syahriahConfig->id)->count());
+            $this->assertEquals(2, Bill::where('person_id', $santriA->id)->where('billing_config_id', $kasA->id)->count());
+            $this->assertEquals(1, Bill::where('person_id', $santriA->id)->where('bill_type', 'majek_pagi')->count());
+
+            // ATURAN IRISAN: Santri A TIDAK BOLEH dapat Kas Komplek B!
+            $this->assertEquals(0, Bill::where('person_id', $santriA->id)->where('billing_config_id', $kasB->id)->count());
+
+            // Santri B (Komplek B) & Santri Putra TIDAK BOLEH tersentuh sama sekali (0 tagihan termasuk 0 Majek)!
+            $this->assertEquals(0, Bill::where('person_id', $santriB->id)->count());
+            $this->assertEquals(0, Bill::where('person_id', $santriL->id)->count());
+
+            // Preview otomatis sudah berisi HANYA Santri A
+            $previewNames = collect($lw->get('previewCandidates'))->pluck('santri_name')->all();
+            $this->assertSame(['Aisyah Komplek A'], $previewNames);
+
+            // 2. Uji auto-refresh + reset dormitoryId saat ganti genderFilter dari Putri -> Putra
+            Bill::create([
+                'id'                => Str::uuid()->toString(),
+                'person_id'         => $santriL->id,
+                'bill_type'         => 'syahriah_pondok',
+                'billing_config_id' => $this->syahriahConfig->id,
+                'period_month'      => 12,
+                'period_year'       => 2026,
+                'amount'            => 50000,
+                'amount_paid'       => 0,
+                'status'            => 'unpaid',
+                'created_by'        => $this->superAdmin->id,
+            ]);
+
+            $lw->set('genderFilter', 'L')
+                ->assertSet('dormitoryId', '');
+
+            $previewPutraNames = collect($lw->get('previewCandidates'))->pluck('santri_name')->all();
+            $this->assertSame(['Zaid Putra'], $previewPutraNames);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
 }

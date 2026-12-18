@@ -34,9 +34,9 @@ class MajekService
     /**
      * Generate majek bills for all registered santri for the month.
      */
-    public function generateMajekBills(int $month, int $year, string $createdByUserId, ?string $genderScope = null): array
+    public function generateMajekBills(int $month, int $year, string $createdByUserId, ?string $genderScope = null, ?string $dormitoryId = null): array
     {
-        return DB::transaction(function () use ($month, $year, $createdByUserId, $genderScope) {
+        return DB::transaction(function () use ($month, $year, $createdByUserId, $genderScope, $dormitoryId) {
             $generatedCount = 0;
 
             // Load active billing configurations
@@ -50,11 +50,14 @@ class MajekService
                 ->first();
             $defaultSoreAmount = $soreConfig ? $soreConfig->amount : 100000.00;
 
-            // Get registrations (hormati genderScope jika disediakan)
+            // Get registrations (hormati genderScope & dormitoryId jika disediakan)
             $registrations = MajekRegistration::where('month', $month)
                 ->where('year', $year)
                 ->when($genderScope && in_array($genderScope, ['L', 'P'], true), function ($q) use ($genderScope) {
                     $q->whereHas('person', fn($pq) => $pq->where('gender', $genderScope));
+                })
+                ->when($dormitoryId, function ($q, $dId) {
+                    $q->whereHas('person.activeRoomAssignment.room', fn($rq) => $rq->where('dormitory_id', $dId));
                 })
                 ->get();
 

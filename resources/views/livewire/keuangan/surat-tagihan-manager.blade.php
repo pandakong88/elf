@@ -48,89 +48,80 @@
     {{-- ===================================================================== --}}
     @if($activeTab === 'create')
         <div class="space-y-6">
-            {{-- LANGKAH 1: TARGET PERIODE & SUMBER TAGIHAN --}}
+            {{-- LANGKAH 1: SASARAN, PERIODE, JENIS TAGIHAN & (OPSIONAL) GENERATE --}}
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                     <div>
                         <span class="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">Langkah 1</span>
-                        <h2 class="text-base font-black text-slate-900 dark:text-white">Target Periode Pelunasan &amp; Sumber Tagihan</h2>
+                        <h2 class="text-base font-black text-slate-900 dark:text-white">Sasaran Santri, Target Periode &amp; Jenis Tagihan</h2>
                     </div>
-                    <span class="text-xs text-slate-500 dark:text-slate-400">
-                        Periode berjalan: <strong class="text-slate-800 dark:text-slate-200">{{ $currentMonthLabel }}</strong>
-                    </span>
+                    <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span wire:loading wire:target="targetMonth,targetYear,genderFilter,dormitoryId,includedConfigIds,includeEventBills,includeMajek,includeLoans,includePrivateLoans,includeUnconfiguredBills,includeUpcomingSemester"
+                              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                            Menyegarkan preview...
+                        </span>
+                        <span>Periode berjalan: <strong class="text-slate-800 dark:text-slate-200">{{ $currentMonthLabel }}</strong></span>
+                    </div>
                 </div>
 
-                {{-- Target Periode (s.d. Habis Lebaran) + Tombol Generate Mendatang --}}
-                <div class="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/80 dark:border-sky-800/60 space-y-3">
-                    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                        <div class="flex flex-wrap items-end gap-3">
-                            <div>
-                                <label class="block text-[11px] font-extrabold text-sky-900 dark:text-sky-200 mb-1">
-                                    Target Pelunasan Sampai Bulan (misal s.d. Habis Lebaran)
-                                </label>
-                                <div class="flex items-center gap-2">
-                                    <select wire:model.live="targetMonth"
-                                            class="bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-sky-500">
-                                        @foreach($months as $mNum => $mName)
-                                            <option value="{{ $mNum }}">{{ $mName }}</option>
-                                        @endforeach
-                                    </select>
-                                    <select wire:model.live="targetYear"
-                                            class="bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-sky-500">
-                                        @foreach($yearOptions as $y)
-                                            <option value="{{ $y }}">{{ $y }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button"
-                                    wire:click="generateUpcomingBills"
-                                    wire:confirm="Terbitkan tagihan {{ $includeUpcomingSemester ? 'bulanan, Majek, serta semesteran/tahunan' : 'bulanan & Majek (semesteran/tahunan tidak ikut diterbitkan)' }} yang belum ada dari {{ $currentMonthLabel }} s.d. {{ $targetPeriodLabel }}? Tagihan mendatang akan muncul di Portal Wali dengan tanda 'Tagihan Mendatang' (tidak merah)."
-                                    wire:loading.attr="disabled"
-                                    wire:target="generateUpcomingBills"
-                                    class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50">
-                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                                <span wire:loading.remove wire:target="generateUpcomingBills">Generate Tagihan s.d. {{ $targetPeriodLabel }}</span>
-                                <span wire:loading wire:target="generateUpcomingBills">Menerbitkan Tagihan...</span>
-                            </button>
-                        </div>
+                {{-- 1A. Pilih Sasaran (Unit + Komplek) & Target Bulan Pelunasan --}}
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                            1. Unit Santri Aktif
+                        </label>
+                        <select wire:model.live="genderFilter" @disabled($lockedScope !== null)
+                                class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 disabled:opacity-60">
+                            <option value="">Semua (Putra &amp; Putri)</option>
+                            <option value="L">Khusus Putra</option>
+                            <option value="P">Khusus Putri</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Berlaku untuk Generate Tagihan &amp; Preview Surat.</p>
                     </div>
 
-                    {{-- Pengaman Semesteran/Tahunan --}}
-                    <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/60 border border-sky-200/80 dark:border-sky-800/60 cursor-pointer">
-                        <input type="checkbox"
-                               wire:model.live="includeUpcomingSemester"
-                               class="mt-0.5 w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-slate-300 dark:border-slate-700">
-                        <div class="text-[11px] leading-snug">
-                            <div class="font-extrabold text-slate-800 dark:text-slate-100">
-                                Ikut terbitkan &amp; tagih periode mendatang untuk tagihan Semesteran / Tahunan (Madrasah, Kebersihan, dll.)
-                            </div>
-                            <div class="text-slate-500 dark:text-slate-400 mt-0.5">
-                                <strong>Default MATI (Aman untuk Akhirussanah):</strong> Semester/tahun ajaran baru tidak akan diterbitkan dulu sebelum perubahan tarif. Tunggakan semester lama/berjalan tetap otomatis masuk <em>Bagian A</em>.
-                            </div>
-                        </div>
-                    </label>
+                    <div>
+                        <label class="block text-[11px] font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                            2. Komplek / Asrama <span class="font-normal text-slate-400">(Opsional)</span>
+                        </label>
+                        <select wire:model.live="dormitoryId"
+                                class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500">
+                            <option value="">Semua Komplek (Termasuk Laju)</option>
+                            @foreach($dormitories as $d)
+                                <option value="{{ $d->id }}">{{ $d->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">Irisan aman: mempersempit target tanpa menimpa config iuran.</p>
+                    </div>
 
-                    <p class="text-[11px] text-sky-800 dark:text-sky-300 leading-relaxed">
-                        <strong>Info:</strong> Tagihan hingga <strong>{{ $currentMonthLabel }}</strong> masuk <em>Bagian A (Kekurangan/Tunggakan)</em>,
-                        sedangkan tagihan bulan setelahnya s.d. <strong>{{ $targetPeriodLabel }}</strong> otomatis dipisahkan di <em>Bagian B (Kewajiban Lanjutan Tutup Tahun)</em>
-                        agar wali santri yang tertib tetap nyaman &amp; nominalnya sinkron dengan Kasir dan Portal Wali.
-                    </p>
-
-                    @if($lastGenerateInfo)
-                        <div class="px-3 py-2 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                            ✅ {{ $lastGenerateInfo }}
+                    <div class="sm:col-span-2 lg:col-span-1">
+                        <label class="block text-[11px] font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                            3. Target Pelunasan Sampai Bulan
+                        </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select wire:model.live="targetMonth"
+                                    class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500">
+                                @foreach($months as $mNum => $mName)
+                                    <option value="{{ $mNum }}">{{ $mName }}</option>
+                                @endforeach
+                            </select>
+                            <select wire:model.live="targetYear"
+                                    class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500">
+                                @foreach($yearOptions as $y)
+                                    <option value="{{ $y }}">{{ $y }}</option>
+                                @endforeach
+                            </select>
                         </div>
-                    @endif
+                        <p class="text-[10px] text-slate-400 mt-1">
+                            s.d. <strong>{{ $currentMonthLabel }}</strong> → Bag. A &bull; s.d. <strong>{{ $targetPeriodLabel }}</strong> → Bag. B
+                        </p>
+                    </div>
                 </div>
 
-                {{-- Pilihan Jenis Tagihan --}}
-                <div>
-                    <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-2">
-                        Centang Jenis Tagihan yang Dimasukkan ke Surat:
+                {{-- 1B. Pilihan Jenis Tagihan --}}
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                    <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-300">
+                        4. Centang Jenis Tagihan yang Dimasukkan ke Surat <span class="font-normal text-slate-400">(otomatis memperbarui preview &amp; daftar generate)</span>:
                     </label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         @foreach($configs as $cfg)
@@ -139,7 +130,7 @@
                             @endphp
                             <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-400 bg-slate-50/70 dark:bg-slate-950/60 cursor-pointer transition-all">
                                 <input type="checkbox"
-                                       wire:model="includedConfigIds"
+                                       wire:model.live="includedConfigIds"
                                        value="{{ $cfg->id }}"
                                        class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-700">
                                 <div class="min-w-0 flex-1">
@@ -165,7 +156,7 @@
 
                         {{-- Sumber Tambahan --}}
                         <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/20 cursor-pointer">
-                            <input type="checkbox" wire:model="includeMajek" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
+                            <input type="checkbox" wire:model.live="includeMajek" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
                             <div class="min-w-0">
                                 <div class="text-xs font-bold text-slate-800 dark:text-slate-100">🍽️ Majek (Katering Terdaftar)</div>
                                 <div class="text-[10px] text-slate-500 dark:text-slate-400">Hanya santri yang terdaftar Majek &amp; belum lunas</div>
@@ -173,7 +164,7 @@
                         </label>
 
                         <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20 cursor-pointer">
-                            <input type="checkbox" wire:model="includeEventBills" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+                            <input type="checkbox" wire:model.live="includeEventBills" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
                             <div class="min-w-0">
                                 <div class="text-xs font-bold text-slate-800 dark:text-slate-100">🎉 Tagihan Event / Kegiatan</div>
                                 <div class="text-[10px] text-slate-500 dark:text-slate-400">Iuran Akhirussanah, Haflah, dll.</div>
@@ -190,7 +181,7 @@
 
                         @if($includeLoans)
                             <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-dashed border-rose-300 dark:border-rose-800/70 bg-rose-50/30 dark:bg-rose-950/10 cursor-pointer">
-                                <input type="checkbox" wire:model="includePrivateLoans" class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500">
+                                <input type="checkbox" wire:model.live="includePrivateLoans" class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500">
                                 <div class="min-w-0">
                                     <div class="text-xs font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1">
                                         <span>🔒 Sertakan Pinjaman Privat</span>
@@ -202,65 +193,72 @@
                         @endif
 
                         <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 cursor-pointer">
-                            <input type="checkbox" wire:model="includeUnconfiguredBills" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+                            <input type="checkbox" wire:model.live="includeUnconfiguredBills" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
                             <div class="min-w-0">
                                 <div class="text-xs font-bold text-slate-800 dark:text-slate-100">📂 Tagihan Legacy / Tunggakan Impor</div>
                                 <div class="text-[10px] text-slate-500 dark:text-slate-400">Tagihan lama tanpa ID konfigurasi</div>
                             </div>
                         </label>
                     </div>
+
+                    {{-- Pengaman Semesteran/Tahunan --}}
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 cursor-pointer">
+                        <input type="checkbox"
+                               wire:model.live="includeUpcomingSemester"
+                               class="mt-0.5 w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-slate-300 dark:border-slate-700">
+                        <div class="text-[11px] leading-snug">
+                            <div class="font-extrabold text-slate-800 dark:text-slate-100">
+                                Ikut terbitkan &amp; tagih periode mendatang untuk tagihan Semesteran / Tahunan (Madrasah, Kebersihan, dll.)
+                            </div>
+                            <div class="text-slate-500 dark:text-slate-400 mt-0.5">
+                                <strong>Default MATI (Aman untuk Akhirussanah):</strong> Semester/tahun ajaran baru tidak akan diterbitkan dulu sebelum perubahan tarif. Tunggakan semester lama/berjalan tetap otomatis masuk <em>Bagian A</em>.
+                            </div>
+                        </div>
+                    </label>
                 </div>
 
-                {{-- Filter Santri Aktif --}}
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">Unit Santri Aktif</label>
-                        <select wire:model="genderFilter" @disabled($lockedScope !== null)
-                                class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 disabled:opacity-60">
-                            <option value="">Semua (Putra &amp; Putri)</option>
-                            <option value="L">Khusus Putra</option>
-                            <option value="P">Khusus Putri</option>
-                        </select>
+                {{-- 1C. Panel Aksi Opsional: Generate Tagihan Mendatang (Ditaruh SETELAH Sasaran & Checklist!) --}}
+                <div class="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/80 dark:border-sky-800/60 space-y-3">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-600 text-white">Opsional</span>
+                                <h3 class="text-xs sm:text-sm font-black text-sky-950 dark:text-sky-100">
+                                    Terbitkan Tagihan Bulan Mendatang (Jika Belum Ada)
+                                </h3>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-sky-900 dark:text-sky-200">
+                                <span class="font-bold">Sasaran Generate:</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-sky-200 dark:border-sky-800 font-extrabold">{{ $unitScopeLabel }}</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-sky-200 dark:border-sky-800 font-extrabold">{{ $selectedDormitoryName }}</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-sky-200 dark:border-sky-800 font-extrabold">{{ $generateSourceSummary }}</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/80 border border-sky-200 dark:border-sky-800 font-extrabold">{{ $currentMonthLabel }} s.d. {{ $targetPeriodLabel }}</span>
+                            </div>
+                            <p class="text-[11px] text-sky-800/90 dark:text-sky-300/90 leading-relaxed">
+                                Boleh dilewati jika tagihan bulan mendatang sudah diterbitkan lewat menu Keuangan. Target asli masing-masing config iuran tetap dihormati (irisan aman, tidak akan salah tagih antar komplek &amp; anti-dobel).
+                            </p>
+                        </div>
+
+                        <div class="shrink-0">
+                            <button type="button"
+                                    wire:click="generateUpcomingBills"
+                                    wire:confirm="Terbitkan tagihan mendatang yang belum ada dengan sasaran berikut?&#10;• Unit: {{ $unitScopeLabel }}&#10;• Komplek: {{ $selectedDormitoryName }}&#10;• Sumber: {{ $generateSourceSummary }}&#10;• Periode: {{ $currentMonthLabel }} s.d. {{ $targetPeriodLabel }}&#10;&#10;Target asli setiap config iuran tetap dihormati (irisan aman) dan tagihan yang sudah ada tidak akan diduplikasi."
+                                    wire:loading.attr="disabled"
+                                    wire:target="generateUpcomingBills"
+                                    @disabled($generatableConfigsCount === 0 && !$includeMajek)
+                                    class="w-full lg:w-auto px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer">
+                                <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                <span wire:loading.remove wire:target="generateUpcomingBills">Generate ({{ $generateButtonScope }} &bull; s.d. {{ $targetPeriodLabel }})</span>
+                                <span wire:loading wire:target="generateUpcomingBills">Menerbitkan Tagihan...</span>
+                            </button>
+                        </div>
                     </div>
 
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">Filter Komplek / Asrama</label>
-                        <select wire:model="dormitoryId"
-                                class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                            <option value="">Semua Komplek</option>
-                            @foreach($dormitories as $d)
-                                <option value="{{ $d->id }}">{{ $d->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">Filter Kelas Madrasah</label>
-                        <select wire:model="kelasId"
-                                class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                            <option value="">Semua Kelas</option>
-                            @foreach($kelasList as $k)
-                                <option value="{{ $k->id }}">{{ $k->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">Minimal Total (Rp)</label>
-                        <input type="number" wire:model="minTotal" min="1" step="1000"
-                               class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                    </div>
-
-                    <div class="flex items-end">
-                        <button type="button"
-                                wire:click="loadPreview"
-                                wire:loading.attr="disabled"
-                                wire:target="loadPreview"
-                                class="w-full px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-sm">
-                            <span wire:loading.remove wire:target="loadPreview">🔄 Muat / Refresh Data</span>
-                            <span wire:loading wire:target="loadPreview">Menghitung...</span>
-                        </button>
-                    </div>
+                    @if($lastGenerateInfo)
+                        <div class="px-3 py-2 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                            ✅ {{ $lastGenerateInfo }}
+                        </div>
+                    @endif
                 </div>
             </div>
 
@@ -451,19 +449,61 @@
                     </div>
                 @endif
 
-                {{-- Toolbar Pencarian & Centang --}}
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <input type="text"
-                           wire:model.live.debounce.250ms="previewSearch"
-                           placeholder="Cari nama santri, NIS, komplek, kamar, atau kelas..."
-                           class="w-full sm:w-80 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-slate-100">
-                    <div class="flex items-center gap-2">
-                        <button type="button" wire:click="selectAllCandidates" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200">
-                            ✓ Pilih Semua
-                        </button>
-                        <button type="button" wire:click="deselectAllCandidates" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200">
-                            ✕ Batal Semua
-                        </button>
+                {{-- Toolbar Filter Cetak Khusus Preview (Kelas, Minimal Total, Cari & Centang) --}}
+                <div class="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                            Filter Tampilan &amp; Daftar Cetak Surat <span class="font-normal normal-case text-slate-400">(khusus menyaring penerima surat, tidak memengaruhi Generate)</span>
+                        </span>
+                        <span wire:loading wire:target="kelasId,minTotal,loadPreview"
+                              class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                            Memperbarui daftar...
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+                        <div class="lg:col-span-4">
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Cari Santri</label>
+                            <input type="text"
+                                   wire:model.live.debounce.250ms="previewSearch"
+                                   placeholder="Nama, NIS, komplek, kamar, atau kelas..."
+                                   class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100">
+                        </div>
+
+                        <div class="lg:col-span-3">
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Filter Kelas Madrasah</label>
+                            <select wire:model.live="kelasId"
+                                    class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                                <option value="">Semua Kelas</option>
+                                @foreach($kelasList as $k)
+                                    <option value="{{ $k->id }}">{{ $k->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="lg:col-span-2">
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Minimal Total (Rp)</label>
+                            <input type="number" wire:model.live.debounce.400ms="minTotal" min="1" step="1000"
+                                   class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                        </div>
+
+                        <div class="lg:col-span-3 flex items-center gap-1.5 justify-end flex-wrap">
+                            <button type="button" wire:click="selectAllCandidates" class="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                                ✓ Semua
+                            </button>
+                            <button type="button" wire:click="deselectAllCandidates" class="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                                ✕ Batal
+                            </button>
+                            <button type="button"
+                                    wire:click="loadPreview"
+                                    wire:loading.attr="disabled"
+                                    wire:target="loadPreview"
+                                    title="Muat ulang data tagihan terbaru"
+                                    class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-all cursor-pointer disabled:opacity-50">
+                                <span wire:loading.remove wire:target="loadPreview">🔄</span>
+                                <span wire:loading wire:target="loadPreview">...</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 

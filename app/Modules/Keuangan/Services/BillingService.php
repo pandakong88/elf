@@ -536,9 +536,10 @@ class BillingService
         string $createdByUserId,
         ?int $periodSub = null,
         ?string $targetPersonId = null,
-        ?string $genderScope = null
+        ?string $genderScope = null,
+        ?string $dormitoryId = null
     ): array {
-        return DB::transaction(function () use ($configId, $periodMonth, $periodYear, $createdByUserId, $periodSub, $targetPersonId, $genderScope) {
+        return DB::transaction(function () use ($configId, $periodMonth, $periodYear, $createdByUserId, $periodSub, $targetPersonId, $genderScope, $dormitoryId) {
             $config = BillingConfiguration::findOrFail($configId);
             $generatedCount = 0;
             $skippedCount = 0;
@@ -547,7 +548,7 @@ class BillingService
                 ? Carbon::createFromDate($periodYear, $periodMonth, 1)->endOfMonth()->toDateString()
                 : Carbon::createFromDate($periodYear, 12, 31)->toDateString();
 
-            $santriList = $this->getTargetPersonsForConfig($config, $targetPersonId, $periodMonth, $periodYear, $genderScope);
+            $santriList = $this->getTargetPersonsForConfig($config, $targetPersonId, $periodMonth, $periodYear, $genderScope, $dormitoryId);
 
             // Calculate due date based on config
             $dueDate = null;
@@ -637,7 +638,8 @@ class BillingService
         ?string $targetPersonId = null,
         ?int $periodMonth = null,
         ?int $periodYear = null,
-        ?string $genderScope = null
+        ?string $genderScope = null,
+        ?string $dormitoryId = null
     ): \Illuminate\Support\Collection {
         $isPengurusAudience = ($config->target_audience === 'pengurus');
         $periodEndDate = ($periodYear && $periodMonth && $periodMonth >= 1 && $periodMonth <= 12)
@@ -675,6 +677,13 @@ class BillingService
 
         if ($genderScope && in_array($genderScope, ['L', 'P'], true)) {
             $santriQuery->where('gender', $genderScope);
+        }
+
+        // Irisan komplek opsional: mempersempit target tanpa pernah melanggar/menimpa target asli konfigurasi
+        if ($dormitoryId && !$isPengurusAudience) {
+            $santriQuery->whereHas('activeRoomAssignment.room', function ($rq) use ($dormitoryId) {
+                $rq->where('dormitory_id', $dormitoryId);
+            });
         }
 
         $user = auth()->user();

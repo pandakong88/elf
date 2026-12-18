@@ -188,7 +188,8 @@ class BillingNoticeService
         bool $includeMajek,
         string $createdByUserId,
         ?string $genderScope = null,
-        bool $includeUpcomingSemester = false
+        bool $includeUpcomingSemester = false,
+        ?string $dormitoryId = null
     ): array {
         $now = now();
         $start = Carbon::createFromDate((int) $now->format('Y'), (int) $now->format('m'), 1);
@@ -227,12 +228,12 @@ class BillingNoticeService
                 }
 
                 if ($interval === 'monthly') {
-                    $res = $this->billingService->generateBillsFromConfig($config->id, $m, $y, $createdByUserId, null, null, $genderScope);
+                    $res = $this->billingService->generateBillsFromConfig($config->id, $m, $y, $createdByUserId, null, null, $genderScope, $dormitoryId);
                     $totalGenerated += (int) ($res['generated'] ?? 0);
                     $totalSkipped += (int) ($res['skipped'] ?? 0);
                 } elseif (in_array($interval, ['biweekly', '2x_monthly'])) {
                     foreach ([1, 2] as $sub) {
-                        $res = $this->billingService->generateBillsFromConfig($config->id, $m, $y, $createdByUserId, $sub, null, $genderScope);
+                        $res = $this->billingService->generateBillsFromConfig($config->id, $m, $y, $createdByUserId, $sub, null, $genderScope, $dormitoryId);
                         $totalGenerated += (int) ($res['generated'] ?? 0);
                         $totalSkipped += (int) ($res['skipped'] ?? 0);
                     }
@@ -246,7 +247,7 @@ class BillingNoticeService
                     if (!isset($processedSemesters[$semKey])) {
                         $processedSemesters[$semKey] = true;
                         $semMonth = $sem === 1 ? 1 : 7;
-                        $res = $this->billingService->generateBillsFromConfig($config->id, $semMonth, $y, $createdByUserId, $sem, null, $genderScope);
+                        $res = $this->billingService->generateBillsFromConfig($config->id, $semMonth, $y, $createdByUserId, $sem, null, $genderScope, $dormitoryId);
                         $totalGenerated += (int) ($res['generated'] ?? 0);
                         $totalSkipped += (int) ($res['skipped'] ?? 0);
                     }
@@ -258,7 +259,7 @@ class BillingNoticeService
                     $yearKey = "{$config->id}:{$y}";
                     if (!isset($processedYears[$yearKey])) {
                         $processedYears[$yearKey] = true;
-                        $res = $this->billingService->generateBillsFromConfig($config->id, 1, $y, $createdByUserId, null, null, $genderScope);
+                        $res = $this->billingService->generateBillsFromConfig($config->id, 1, $y, $createdByUserId, null, null, $genderScope, $dormitoryId);
                         $totalGenerated += (int) ($res['generated'] ?? 0);
                         $totalSkipped += (int) ($res['skipped'] ?? 0);
                     }
@@ -267,7 +268,7 @@ class BillingNoticeService
 
             // Generate tagihan majek khusus santri yang memang sudah terdaftar di bulan tersebut
             if ($includeMajek) {
-                $majekRes = $this->majekService->generateMajekBills($m, $y, $createdByUserId, $genderScope);
+                $majekRes = $this->majekService->generateMajekBills($m, $y, $createdByUserId, $genderScope, $dormitoryId);
                 $totalGenerated += (int) ($majekRes['generated'] ?? 0);
             }
 
