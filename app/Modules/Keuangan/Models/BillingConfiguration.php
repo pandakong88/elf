@@ -28,6 +28,9 @@ class BillingConfiguration extends Model
         'manager_ids',
         'target_type',
         'target_filters',
+        'target_audience',
+        'is_visible_to_wali',
+        'exclude_active_pengurus',
         'can_be_installment',
         'is_active',
         'created_by',
@@ -38,6 +41,8 @@ class BillingConfiguration extends Model
         'effective_from' => 'date',
         'due_date_specific' => 'date',
         'is_active' => 'boolean',
+        'is_visible_to_wali' => 'boolean',
+        'exclude_active_pengurus' => 'boolean',
         'target_filters' => 'array',
         'can_be_installment' => 'boolean',
         'manager_ids' => 'array',
@@ -62,5 +67,18 @@ class BillingConfiguration extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeForSantri($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('target_audience', 'santri')
+              ->orWhereNull('target_audience');
+        });
+    }
+
+    public function scopeForPengurus($query)
+    {
+        return $query->where('target_audience', 'pengurus');
     }
 }

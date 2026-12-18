@@ -27,7 +27,26 @@
         // Re-apply after every Livewire SPA navigation
         document.addEventListener('livewire:navigated', applyTheme);
     </script>
-    <style>[x-cloak] { display: none !important; }</style>
+    <style>
+        [x-cloak] { display: none !important; }
+        .sidebar-scroll {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+        }
+        .sidebar-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .sidebar-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .sidebar-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(100, 116, 139, 0.35);
+            border-radius: 9999px;
+        }
+        .sidebar-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: rgba(148, 163, 184, 0.55);
+        }
+    </style>
     {{-- Choices.js (Select2-like search dropdown) --}}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css">
     <script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
@@ -134,7 +153,78 @@
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 antialiased min-h-screen flex flex-col transition-colors duration-300" x-data="{ sidebarOpen: false, isDesktop: window.innerWidth >= 1024 }" @resize.window="isDesktop = window.innerWidth >= 1024">
 
-    <div class="flex flex-1 relative overflow-hidden">
+    @php
+        $canSeeAsramaKelas = auth()->user()->canAny(['manage-asrama', 'manage-kamar', 'manage-kelas', 'view-any-kelas']);
+        $canSeeMasterSantri = auth()->user()->can('view-any-santri');
+        $canSeeKenaikanKelas = auth()->user()->canAny(['manage-kelas', 'execute-kenaikan-kelas']);
+        $canSeeKepengurusanSection = $canSeeAsramaKelas
+            || $canSeeMasterSantri
+            || $canSeeKenaikanKelas
+            || auth()->user()->canAny(['view-perizinan', 'view-pelanggaran', 'manage-kegiatan', 'manage-sensus']);
+
+        $canSeeSensusCore = auth()->user()->canAny(['manage-sensus-v3', 'input-census-v3', 'manage-kamar']);
+        $canSeeSensusTemplate = auth()->user()->can('manage-census-template');
+        $canSeeSensusSection = $canSeeSensusCore || $canSeeSensusTemplate;
+
+        $canSeeKeuanganSection = auth()->user()->hasRole('super-admin')
+            || auth()->user()->hasRole('bendahara-pondok')
+            || auth()->user()->hasRole('bendahara-unit')
+            || auth()->user()->hasRole('bendahara-putra')
+            || auth()->user()->hasRole('bendahara-putri')
+            || auth()->user()->hasRole('manajemen')
+            || auth()->user()->can('view-tagihan')
+            || auth()->user()->can('record-pembayaran')
+            || auth()->user()->can('manage-billing-config')
+            || auth()->user()->can('view-pinjaman-santri')
+            || auth()->user()->can('manage-pinjaman-santri')
+            || auth()->user()->can('view-tagihan-pengurus')
+            || auth()->user()->can('manage-tagihan-pengurus');
+
+        $canSeePinjamanSantri = $canSeeKeuanganSection
+            && (auth()->user()->hasRole('super-admin') || auth()->user()->can('view-pinjaman-santri') || auth()->user()->can('manage-pinjaman-santri'));
+        $canSeeSyahriahPengurus = $canSeeKeuanganSection
+            && (auth()->user()->hasRole('super-admin') || auth()->user()->can('view-tagihan-pengurus') || auth()->user()->can('manage-tagihan-pengurus'))
+            && !auth()->user()->isPengurusGenderBlocked();
+
+        $unpaidLoansCount = 0;
+        if ($canSeePinjamanSantri) {
+            $genderScope = auth()->user()->person?->gender;
+            if (auth()->user()->hasRole(['bendahara-putra', 'lurah-putra', 'sekretaris-putra'])) $genderScope = 'L';
+            if (auth()->user()->hasRole(['bendahara-putri', 'lurah-putri', 'sekretaris-putri'])) $genderScope = 'P';
+            if (auth()->user()->hasRole(['super-admin', 'admin', 'manajemen', 'bendahara', 'bendahara-pondok'])) $genderScope = null;
+            $unpaidLoansCount = \App\Modules\Keuangan\Models\SantriLoan::when($genderScope, fn($q, $g) => $q->where('gender', $g))
+                ->whereIn('status', ['unpaid', 'partial'])
+                ->count();
+        }
+
+        $unpaidPengurusBillsCount = 0;
+        if ($canSeeSyahriahPengurus) {
+            $pengurusGenderScope = auth()->user()->pengurusGenderScope();
+            $unpaidPengurusBillsCount = $pengurusGenderScope === '__BLOCKED__'
+                ? 0
+                : \App\Modules\Keuangan\Models\Bill::pengurusBills()
+                    ->whereIn('status', ['unpaid', 'partial'])
+                    ->when($pengurusGenderScope, fn($q, $g) => $q->whereHas('person', fn($pq) => $pq->where('gender', $g)))
+                    ->count();
+        }
+
+        $canSeeKoperasiAdmin = auth()->user()->canAny(['view-produk', 'manage-produk', 'manage-stok', 'view-penjualan', 'create-penjualan', 'manage-supplier']);
+        $canSeeKoperasiCatalog = auth()->user()->canAny(['order-koperasi', 'view-produk', 'manage-produk', 'create-penjualan']);
+        $canSeeKoperasiSection = $canSeeKoperasiAdmin || $canSeeKoperasiCatalog;
+
+        $lowOrOutKitabCount = 0;
+        if ($canSeeKoperasiAdmin && auth()->user()->canAny(['manage-produk', 'manage-stok'])) {
+            $lowOrOutKitabCount = \Illuminate\Support\Facades\Schema::hasTable('koperasi_products')
+                ? \App\Modules\Koperasi\Models\KoperasiProduct::where('is_active', true)->whereColumn('stock', '<=', 'min_stock_alert')->count()
+                : 0;
+        }
+
+        $canSeeSistemSection = auth()->user()->hasRole('super-admin')
+            || auth()->user()->hasRole('manajemen')
+            || auth()->user()->can('manage-roles');
+    @endphp
+
+    <div class="flex flex-1 relative overflow-x-clip">
         <!-- Mobile Sidebar Overlay -->
         <div x-show="sidebarOpen" 
              x-transition:enter="transition-opacity ease-linear duration-200"
@@ -149,265 +239,331 @@
         </div>
 
         <!-- Sidebar -->
-        <aside x-show="isDesktop || sidebarOpen"
+        <aside x-data="sidebarNav()"
+               x-effect="if (sidebarOpen) $nextTick(() => restoreScrollAndActive())"
+               x-show="isDesktop || sidebarOpen"
                :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'" 
-               class="fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-300 flex flex-col border-r border-slate-800 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:flex lg:z-auto"
+               class="fixed inset-y-0 left-0 z-40 h-[100dvh] w-64 bg-slate-900 text-slate-300 flex flex-col border-r border-slate-800 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:flex lg:z-20"
                x-cloak>
             <!-- Logo Header -->
-            <div class="p-6 border-b border-slate-800 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 bg-emerald-500 rounded-xl flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-500/20 text-lg">E</div>
-                    <div>
-                        <h1 class="font-bold text-white leading-tight">ELF System</h1>
-                        <span class="text-xs text-slate-500">Pondok Al-Fithroh</span>
+            <div class="p-5 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 bg-emerald-500 rounded-xl flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-500/20 text-lg shrink-0">E</div>
+                    <div class="min-w-0">
+                        <h1 class="font-bold text-white leading-tight truncate">ELF System</h1>
+                        <span class="text-xs text-slate-500 block truncate">Pondok Al-Fithroh</span>
                     </div>
                 </div>
                 <!-- Close Button (Mobile Only) -->
-                <button type="button" @click="sidebarOpen = false" class="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg lg:hidden transition-colors" title="Tutup Menu">
+                <button type="button" @click="sidebarOpen = false" class="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg lg:hidden transition-colors shrink-0" title="Tutup Menu">
                     <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
 
             <!-- Navigation Links -->
-            <nav class="flex-1 p-4 space-y-1 overflow-y-auto">
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('dashboard') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z"/></svg>
+            <nav x-ref="sidebarNav"
+                 @scroll.passive="saveScroll()"
+                 class="flex-1 p-3.5 space-y-1 overflow-y-auto sidebar-scroll overscroll-contain">
+                <a href="{{ route('dashboard') }}"
+                   @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                   @if(request()->routeIs('dashboard')) data-sidebar-active="true" @endif
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('dashboard') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                    <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z"/></svg>
                     <span>Dasbor</span>
                 </a>
 
-                @php
-                    $canSeeAsramaKelas = auth()->user()->canAny(['manage-asrama', 'manage-kamar', 'manage-kelas', 'view-any-kelas']);
-                    $canSeeMasterSantri = auth()->user()->can('view-any-santri');
-                    $canSeeKenaikanKelas = auth()->user()->canAny(['manage-kelas', 'execute-kenaikan-kelas']);
-                    $canSeeKepengurusanSection = $canSeeAsramaKelas
-                        || $canSeeMasterSantri
-                        || $canSeeKenaikanKelas
-                        || auth()->user()->canAny(['view-perizinan', 'view-pelanggaran', 'manage-kegiatan', 'manage-sensus']);
-                @endphp
-
                 @if($canSeeKepengurusanSection)
-                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Kepengurusan</div>
+                    <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Kepengurusan</div>
 
                     @if($canSeeAsramaKelas)
-                        <!-- Pusat Kendali Asrama & Kelas (Unified Control Center) -->
-                        <a href="{{ route('kepengasuhan.asrama-kelas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.asrama-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                        <a href="{{ route('kepengasuhan.asrama-kelas') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.asrama-kelas*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.asrama-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                             <span>Pusat Kendali Asrama &amp; Kelas</span>
                         </a>
                     @endif
 
                     @if($canSeeMasterSantri)
-                        <!-- Data Santri Master (Tabel Semua Santri: Mukim, Laju, Boyong) -->
-                        <a href="{{ route('kepengasuhan.peta-santri') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.peta-santri*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                        <a href="{{ route('kepengasuhan.peta-santri') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.peta-santri*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.peta-santri*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                             <span>Data Santri (Master Tabel)</span>
                         </a>
                     @endif
 
                     @if($canSeeKenaikanKelas)
-                        <!-- Wizard Kenaikan & Kelulusan Kelas Massal -->
-                        <a href="{{ route('madrasah.kenaikan-kelas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('madrasah.kenaikan-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                        <a href="{{ route('madrasah.kenaikan-kelas') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('madrasah.kenaikan-kelas*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('madrasah.kenaikan-kelas*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
                             <span>Wizard Kenaikan Kelas</span>
                         </a>
                     @endif
 
-                    <!-- Perizinan -->
                     @can('view-perizinan')
-                        <a href="{{ route('kepengasuhan.perizinan') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.perizinan') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <a href="{{ route('kepengasuhan.perizinan') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.perizinan*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.perizinan*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                             <span>Perizinan Santri</span>
                         </a>
                     @endcan
 
-                    <!-- Pelanggaran -->
                     @can('view-pelanggaran')
-                        <a href="{{ route('kepengasuhan.violations') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.violations') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        <a href="{{ route('kepengasuhan.violations') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.violations*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.violations*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                             <span>Buku Pelanggaran</span>
                         </a>
                     @endcan
 
-                    <!-- Kegiatan -->
                     @can('manage-kegiatan')
-                        <a href="{{ route('kepengasuhan.activities') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.activities') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <a href="{{ route('kepengasuhan.activities') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.activities*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.activities*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                             <span>Absensi Kegiatan</span>
                         </a>
                     @endcan
 
-                    {{-- Sensus Bulanan --}}
                     @can('manage-sensus')
-                        <a href="{{ route('kepengasuhan.wali-saudara') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.wali-saudara') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                        <a href="{{ route('kepengasuhan.wali-saudara') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.wali-saudara*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.wali-saudara*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                             <span>Wali &amp; Saudara</span>
                         </a>
                     @endcan
                 @endif
 
-                @php
-                    $canSeeSensusCore = auth()->user()->canAny(['manage-sensus-v3', 'input-census-v3', 'manage-kamar']);
-                    $canSeeSensusTemplate = auth()->user()->can('manage-census-template');
-                @endphp
-
-                @if($canSeeSensusCore || $canSeeSensusTemplate)
-                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Sensus</div>
+                @if($canSeeSensusSection)
+                    <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Sensus</div>
 
                     @if($canSeeSensusCore)
-                        <!-- Papan Mutasi Santri (Live 24/7) -->
-                        <a href="{{ route('kepengasuhan.papan-mutasi') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-mutasi*') ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 font-medium' : '' }}">
-                            <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                        <a href="{{ route('kepengasuhan.papan-mutasi') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.papan-mutasi*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-mutasi*') ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
                             <span class="flex-1">Papan Mutasi Santri</span>
                             <span class="text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded border border-indigo-500/30">Live</span>
                         </a>
 
-                        <!-- Papan Denah & Lemari Kamar (Live 24/7) -->
-                        <a href="{{ route('kepengasuhan.papan-fasilitas') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-fasilitas*') ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30 font-medium' : '' }}">
-                            <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                        <a href="{{ route('kepengasuhan.papan-fasilitas') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('kepengasuhan.papan-fasilitas*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('kepengasuhan.papan-fasilitas*') ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30 font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
                             <span class="flex-1">Denah Lemari Kamar</span>
                             <span class="text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/30">Live</span>
                         </a>
 
-                        <!-- Pusat Kendali Sensus -->
-                        <a href="{{ route('sensus.campaigns') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ (request()->routeIs('sensus.campaigns*') || request()->routeIs('sensus.mutasi*') || request()->routeIs('sensus.fasilitas*') || request()->routeIs('sensus.input*') || request()->routeIs('sensus.review*')) ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                        @php
+                            $isSensusCampaignActive = request()->routeIs('sensus.campaigns*')
+                                || request()->routeIs('sensus.mutasi*')
+                                || request()->routeIs('sensus.fasilitas*')
+                                || request()->routeIs('sensus.input*')
+                                || request()->routeIs('sensus.review*');
+                        @endphp
+                        <a href="{{ route('sensus.campaigns') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if($isSensusCampaignActive) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ $isSensusCampaignActive ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
                             <span>Pusat Kendali Sensus</span>
                         </a>
                     @endif
 
                     @if($canSeeSensusTemplate)
-                        <!-- Template Sensus -->
-                        <a href="{{ route('sensus.templates') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('sensus.templates*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <a href="{{ route('sensus.templates') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('sensus.templates*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('sensus.templates*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                             <span>Template Sensus</span>
                         </a>
                     @endif
                 @endif
 
-                @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('bendahara-pondok') || auth()->user()->hasRole('bendahara-unit') || auth()->user()->hasRole('bendahara-putra') || auth()->user()->hasRole('bendahara-putri') || auth()->user()->hasRole('manajemen') || auth()->user()->can('view-tagihan') || auth()->user()->can('record-pembayaran') || auth()->user()->can('manage-billing-config') || auth()->user()->can('view-pinjaman-santri') || auth()->user()->can('manage-pinjaman-santri'))
-                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Keuangan</div>
-                    
-                    <a href="{{ route('keuangan.billing') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.billing*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                        <span>Pusat Kendali Keuangan & Tagihan</span>
+                @if($canSeeKeuanganSection)
+                    <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Keuangan</div>
+
+                    <a href="{{ route('keuangan.billing') }}"
+                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                       @if(request()->routeIs('keuangan.billing*')) data-sidebar-active="true" @endif
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.billing*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                        <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                        <span>Pusat Kendali Keuangan &amp; Tagihan</span>
                     </a>
+
                     @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('bendahara-pondok') || auth()->user()->hasRole('manajemen') || auth()->user()->hasRole('pengasuh') || auth()->user()->can('manage-setoran-kolektif'))
-                        <a href="{{ route('keuangan.lembar-setoran') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.lembar-setoran*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <a href="{{ route('keuangan.lembar-setoran') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('keuangan.lembar-setoran*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.lembar-setoran*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                             <span>Lembar Setoran Kolektif</span>
                         </a>
                     @endif
+
                     @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('manajemen') || auth()->user()->hasRole('pengasuh') || auth()->user()->can('manage-majek'))
-                        <a href="{{ route('keuangan.majek') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.majek*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                        <a href="{{ route('keuangan.majek') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('keuangan.majek*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.majek*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                             <span>🍽️ Majek (Katering)</span>
                         </a>
                     @endif
-                    @if(auth()->user()->hasRole('super-admin') || auth()->user()->can('view-pinjaman-santri') || auth()->user()->can('manage-pinjaman-santri'))
-                        <a href="{{ route('keuangan.pinjaman-santri') }}" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.pinjaman-santri*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <div class="flex items-center gap-3">
-                                <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                <span>Pinjaman Santri</span>
+
+                    @if($canSeePinjamanSantri)
+                        <a href="{{ route('keuangan.pinjaman-santri') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('keuangan.pinjaman-santri*')) data-sidebar-active="true" @endif
+                           class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.pinjaman-santri*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <svg class="w-5 h-5 shrink-0 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span class="truncate">Pinjaman Santri</span>
                             </div>
-                            @php
-                                $genderScope = auth()->user()->person?->gender;
-                                if (auth()->user()->hasRole(['bendahara-putra', 'lurah-putra', 'sekretaris-putra'])) $genderScope = 'L';
-                                if (auth()->user()->hasRole(['bendahara-putri', 'lurah-putri', 'sekretaris-putri'])) $genderScope = 'P';
-                                if (auth()->user()->hasRole(['super-admin', 'admin', 'manajemen', 'bendahara', 'bendahara-pondok'])) $genderScope = null;
-                                $unpaidLoansCount = \App\Modules\Keuangan\Models\SantriLoan::when($genderScope, fn($q, $g) => $q->where('gender', $g))->whereIn('status', ['unpaid', 'partial'])->count();
-                            @endphp
                             @if($unpaidLoansCount > 0)
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shadow-xs">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shadow-xs shrink-0">
                                     {{ $unpaidLoansCount }}
                                 </span>
                             @endif
                         </a>
                     @endif
-                @endif
 
-                @php
-                    $canSeeKoperasiAdmin = auth()->user()->canAny(['view-produk', 'manage-produk', 'manage-stok', 'view-penjualan', 'create-penjualan', 'manage-supplier']);
-                    $canSeeKoperasiCatalog = auth()->user()->canAny(['order-koperasi', 'view-produk', 'manage-produk', 'create-penjualan']);
-                @endphp
-                @if($canSeeKoperasiAdmin || $canSeeKoperasiCatalog)
-                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Koperasi Pondok</div>
-                    @if($canSeeKoperasiAdmin)
-                        <a href="{{ route('koperasi.index') }}" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('koperasi.index') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                            <div class="flex items-center gap-3">
-                                <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                                <span>Manajemen Koperasi</span>
+                    @if($canSeeSyahriahPengurus)
+                        <a href="{{ route('keuangan.syahriah-pengurus') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('keuangan.syahriah-pengurus*')) data-sidebar-active="true" @endif
+                           class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.syahriah-pengurus*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <svg class="w-5 h-5 shrink-0 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                <span class="truncate">Syahriah Pengurus</span>
                             </div>
-                            @if(auth()->user()->canAny(['manage-produk', 'manage-stok']))
-                                @php
-                                    $lowOrOutKitabCount = \Illuminate\Support\Facades\Schema::hasTable('koperasi_products')
-                                        ? \App\Modules\Koperasi\Models\KoperasiProduct::where('is_active', true)->whereColumn('stock', '<=', 'min_stock_alert')->count()
-                                        : 0;
-                                @endphp
-                                @if($lowOrOutKitabCount > 0)
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 shadow-xs" title="{{ $lowOrOutKitabCount }} kitab stoknya menipis/habis">
-                                        {{ $lowOrOutKitabCount }}
-                                    </span>
-                                @endif
+                            @if($unpaidPengurusBillsCount > 0)
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500 text-white shadow-xs shrink-0">
+                                    {{ $unpaidPengurusBillsCount }}
+                                </span>
                             @endif
                         </a>
                     @endif
-                    @if($canSeeKoperasiCatalog)
-                        <a href="{{ route('koperasi.public-catalog') }}" target="_blank" class="flex items-center justify-between px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all text-slate-300">
-                            <div class="flex items-center gap-3">
-                                <svg class="w-5 h-5 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                                <span>Katalog &amp; Pesan Kitab</span>
-                            </div>
-                            <span class="text-[10px] font-bold text-teal-400 bg-teal-500/15 px-1.5 py-0.5 rounded border border-teal-500/30">Web</span>
+
+                    @if(auth()->user()->hasRole(['super-admin', 'admin', 'manajemen', 'pengasuh', 'bendahara', 'bendahara-pondok', 'bendahara-pusat', 'bendahara-unit', 'bendahara-putra', 'bendahara-putri']) || auth()->user()->canAny(['view-tagihan', 'record-pembayaran', 'manage-billing-config', 'manage-setoran-kolektif']))
+                        <a href="{{ route('keuangan.surat-tagihan') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('keuangan.surat-tagihan*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.surat-tagihan*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                            <span>Surat Tagihan Akhir Tahun</span>
                         </a>
                     @endif
                 @endif
 
+                @if($canSeeKoperasiSection)
+                    <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Koperasi Pondok</div>
 
+                    @if($canSeeKoperasiAdmin)
+                        <a href="{{ route('koperasi.index') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('koperasi.index')) data-sidebar-active="true" @endif
+                           class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('koperasi.index') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <svg class="w-5 h-5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                                <span class="truncate">Manajemen Koperasi</span>
+                            </div>
+                            @if($lowOrOutKitabCount > 0)
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 shadow-xs shrink-0" title="{{ $lowOrOutKitabCount }} kitab stoknya menipis/habis">
+                                    {{ $lowOrOutKitabCount }}
+                                </span>
+                            @endif
+                        </a>
+                    @endif
 
-                @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('manajemen') || auth()->user()->can('manage-roles'))
-                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Keamanan & Sistem</div>
-                    <a href="{{ route('system.wali-cms') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.wali-cms') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                    @if($canSeeKoperasiCatalog)
+                        <a href="{{ route('koperasi.public-catalog') }}" target="_blank" class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all text-slate-300">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <svg class="w-5 h-5 shrink-0 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                                <span class="truncate">Katalog &amp; Pesan Kitab</span>
+                            </div>
+                            <span class="text-[10px] font-bold text-teal-400 bg-teal-500/15 px-1.5 py-0.5 rounded border border-teal-500/30 shrink-0">Web</span>
+                        </a>
+                    @endif
+                @endif
+
+                @if($canSeeSistemSection)
+                    <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Keamanan &amp; Sistem</div>
+                    <a href="{{ route('system.wali-cms') }}"
+                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                       @if(request()->routeIs('system.wali-cms*')) data-sidebar-active="true" @endif
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.wali-cms*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                        <svg class="w-5 h-5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                         <span>CMS Portal Wali</span>
                     </a>
-                    <a href="{{ route('system.cms') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.cms') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                    <a href="{{ route('system.cms') }}"
+                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                       @if(request()->routeIs('system.cms*')) data-sidebar-active="true" @endif
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.cms*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                        <svg class="w-5 h-5 shrink-0 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
                         <span>CMS Landing Page</span>
                     </a>
-                    <a href="{{ route('system.santri.import') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.santri.import') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    <a href="{{ route('system.santri.import') }}"
+                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                       @if(request()->routeIs('system.santri.import*')) data-sidebar-active="true" @endif
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.santri.import*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                        <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                         <span>Pusat Setup Data Master (Excel)</span>
                     </a>
-                    <a href="{{ route('system.roles-permissions') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.roles-permissions') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5 fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2-2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    <a href="{{ route('system.roles-permissions') }}"
+                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                       @if(request()->routeIs('system.roles-permissions*')) data-sidebar-active="true" @endif
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.roles-permissions*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                        <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2-2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                         <span>Manajemen Hak Akses</span>
                     </a>
                 @endif
 
-                <div class="pt-4 pb-2 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Preferensi Akun</div>
-                <a href="{{ route('system.notifications') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.notifications') ? 'bg-slate-800 text-emerald-400 font-medium' : '' }}">
-                    <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Preferensi Akun</div>
+                <a href="{{ route('system.notifications') }}"
+                   @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                   @if(request()->routeIs('system.notifications*')) data-sidebar-active="true" @endif
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('system.notifications*') ? 'bg-slate-800 text-emerald-400 font-medium' : '' }}">
+                    <svg class="w-5 h-5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                     </svg>
                     <span>Pengaturan Notifikasi</span>
                 </a>
 
                 @if(auth()->user()->hasRole('super-admin'))
-                    <div class="pt-4 pb-2 px-4 text-xs font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
                         <span>Developer Zone</span>
                     </div>
-                    <a href="{{ route('system.dev-settings') }}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 transition-all {{ request()->routeIs('system.dev-settings') ? 'bg-slate-800 text-amber-400 font-medium border border-amber-500/30' : 'text-amber-200/80 hover:text-amber-300' }}">
-                        <svg class="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <a href="{{ route('system.dev-settings') }}"
+                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                       @if(request()->routeIs('system.dev-settings*')) data-sidebar-active="true" @endif
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 transition-all {{ request()->routeIs('system.dev-settings*') ? 'bg-slate-800 text-amber-400 font-medium border border-amber-500/30' : 'text-amber-200/80 hover:text-amber-300' }}">
+                        <svg class="w-5 h-5 shrink-0 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                         <span>Pengaturan Developer Mode</span>
                     </a>
                 @endif
             </nav>
 
             <!-- User Session Profile -->
-            <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3 bg-slate-950">
+            <div class="p-3.5 border-t border-slate-800 flex items-center justify-between gap-3 bg-slate-950 shrink-0">
                 <div class="flex items-center gap-3 overflow-hidden">
-                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center font-bold text-white">{{ substr(auth()->user()->name, 0, 1) }}</div>
+                    <div class="w-9 h-9 bg-slate-800 rounded-full flex items-center justify-center font-bold text-white shrink-0">{{ substr(auth()->user()->name, 0, 1) }}</div>
                     <div class="overflow-hidden">
                         <h4 class="font-bold text-sm text-white truncate">{{ auth()->user()->name }}</h4>
                         <span class="text-xs text-slate-500 truncate block">{{ auth()->user()->email }}</span>
@@ -423,7 +579,7 @@
         </aside>
 
         <!-- Main Content Wrapper -->
-        <main class="flex-1 flex flex-col overflow-y-auto">
+        <main class="flex-1 flex flex-col min-w-0">
             <!-- Top Header Navbar -->
             <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between px-4 sm:px-6 lg:px-8 transition-colors duration-300 relative z-30">
                 <div class="flex items-center gap-3">
@@ -532,6 +688,56 @@
     @stack('scripts')
     
     <script>
+        // ============================================================
+        // SIDEBAR SCROLL MEMORY & ACTIVE FOCUS (Alpine.js)
+        // ============================================================
+        function sidebarNav() {
+            const SCROLL_KEY = 'elf_sidebar_scroll_v1';
+
+            return {
+                init() {
+                    this.$nextTick(() => {
+                        this.restoreScrollAndActive();
+                    });
+                },
+
+                saveScroll() {
+                    const nav = this.$refs.sidebarNav;
+                    if (!nav) return;
+                    try {
+                        sessionStorage.setItem(SCROLL_KEY, String(nav.scrollTop));
+                    } catch (e) {}
+                },
+
+                restoreScrollAndActive() {
+                    const nav = this.$refs.sidebarNav;
+                    if (!nav) return;
+
+                    try {
+                        const savedScroll = parseInt(sessionStorage.getItem(SCROLL_KEY) || '', 10);
+                        if (!Number.isNaN(savedScroll) && savedScroll >= 0) {
+                            nav.scrollTop = savedScroll;
+                        }
+                    } catch (e) {}
+
+                    const activeEl = nav.querySelector('[data-sidebar-active="true"]');
+                    if (!activeEl) return;
+
+                    const navRect = nav.getBoundingClientRect();
+                    const itemRect = activeEl.getBoundingClientRect();
+                    if (navRect.height === 0) return;
+
+                    const isAbove = itemRect.top < navRect.top + 8;
+                    const isBelow = itemRect.bottom > navRect.bottom - 8;
+                    if (isAbove || isBelow) {
+                        const targetTop = activeEl.offsetTop - (nav.clientHeight / 2) + (activeEl.clientHeight / 2);
+                        nav.scrollTop = Math.max(0, targetTop);
+                        this.saveScroll();
+                    }
+                },
+            };
+        }
+
         // ============================================================
         // GLOBAL TOAST MANAGER (Alpine.js)
         // ============================================================

@@ -30,6 +30,7 @@ class BillingConfigurationEdit extends Component
     public array  $newConfigTargetFilters = []; // selected IDs (komplek/kelas/individual)
     public string $newConfigEffectiveFrom = '';
     public bool   $newConfigCanBeInstallment = false;
+    public bool   $newConfigExcludeActivePengurus = false;
     public string $newConfigFilterDormitoryId = '';
     public string $newConfigFilterKelasId = '';
     public string $newConfigFilterSearch = '';
@@ -70,6 +71,7 @@ class BillingConfigurationEdit extends Component
         $this->newConfigTargetType = $config->target_type;
         $this->newConfigEffectiveFrom = $config->effective_from ? $config->effective_from->toDateString() : '';
         $this->newConfigCanBeInstallment = (bool) $config->can_be_installment;
+        $this->newConfigExcludeActivePengurus = (bool) $config->exclude_active_pengurus;
         $this->newConfigResidenceTargets = ['mukim', 'laju'];
 
         if (is_array($config->target_filters)) {
@@ -300,6 +302,7 @@ class BillingConfigurationEdit extends Component
             'manager_ids' => !empty($this->newConfigManagerIds) ? $this->newConfigManagerIds : null,
             'target_type' => $this->newConfigTargetType,
             'target_filters' => !empty($targetFilters) ? $targetFilters : null,
+            'exclude_active_pengurus' => $this->newConfigExcludeActivePengurus,
             'can_be_installment' => $this->newConfigCanBeInstallment,
         ]);
 

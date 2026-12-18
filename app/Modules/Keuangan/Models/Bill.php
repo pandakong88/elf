@@ -2,6 +2,7 @@
 
 namespace App\Modules\Keuangan\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,8 @@ class Bill extends Model
     use HasUuids, SoftDeletes;
 
     protected $table = 'bills';
+
+    public const PENGURUS_BILL_TYPES = ['syahriah_pengurus', 'event_pengurus'];
 
     protected $fillable = [
         'person_id',
@@ -151,6 +154,34 @@ class Bill extends Model
     public function loan(): BelongsTo
     {
         return $this->belongsTo(SantriLoan::class, 'reference_id');
+    }
+
+    public function scopePengurusBills(Builder $query): Builder
+    {
+        return $query->whereIn('bill_type', self::PENGURUS_BILL_TYPES);
+    }
+
+    public function scopeNonPengurusBills(Builder $query): Builder
+    {
+        return $query->whereNotIn('bill_type', self::PENGURUS_BILL_TYPES);
+    }
+
+    public function scopeVisibleToWali(Builder $query): Builder
+    {
+        return $query
+            ->whereNotIn('bill_type', self::PENGURUS_BILL_TYPES)
+            ->where(function (Builder $q) {
+                $q->whereNull('billing_config_id')
+                  ->orWhereHas('config', function (Builder $cq) {
+                      $cq->where('is_visible_to_wali', true);
+                  });
+            });
+    }
+
+    public function isPengurusBill(): bool
+    {
+        return in_array($this->bill_type, self::PENGURUS_BILL_TYPES, true)
+            || ($this->config && $this->config->target_audience === 'pengurus');
     }
 
     public function recalculateStatus(): void

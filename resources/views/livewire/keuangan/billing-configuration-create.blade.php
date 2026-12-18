@@ -351,6 +351,24 @@
                             @endif
                         </label>
 
+                        {{-- Opsi Kecualikan Pengurus Aktif --}}
+                        <label class="relative flex items-start gap-3.5 cursor-pointer p-4 border rounded-xl transition-all group
+                            {{ $newConfigExcludeActivePengurus ? 'bg-indigo-50 dark:bg-indigo-950/20 border-indigo-300 dark:border-indigo-800' : 'bg-slate-50 dark:bg-slate-950/30 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700' }}">
+                            <input type="checkbox" wire:model.live="newConfigExcludeActivePengurus"
+                                class="w-4.5 h-4.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 mt-0.5 shrink-0">
+                            <div>
+                                <span class="block text-xs font-extrabold {{ $newConfigExcludeActivePengurus ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-300' }}">
+                                    Kecualikan Santri yang Sudah Aktif Menjadi Pengurus
+                                </span>
+                                <span class="block text-[10px] font-medium {{ $newConfigExcludeActivePengurus ? 'text-indigo-600/80 dark:text-indigo-400/80' : 'text-slate-400 dark:text-slate-500' }} mt-0.5">
+                                    Aktifkan pada tarif Syahriah Pondok Santri agar pengurus yang dilantik dari santri tidak tertagih dobel (ikut Syahriah Pengurus saja).
+                                </span>
+                            </div>
+                            @if($newConfigExcludeActivePengurus)
+                                <span class="absolute right-4 top-4 text-indigo-500 text-sm">✓</span>
+                            @endif
+                        </label>
+
                         {{-- Role Pengelola — Pill Chips --}}
                         <div>
                             <div class="flex items-center justify-between mb-1">

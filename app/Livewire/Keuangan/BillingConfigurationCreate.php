@@ -29,6 +29,7 @@ class BillingConfigurationCreate extends Component
     public array  $newConfigTargetFilters = []; // selected IDs (komplek/kelas/individual)
     public string $newConfigEffectiveFrom = '';
     public bool   $newConfigCanBeInstallment = false;
+    public bool   $newConfigExcludeActivePengurus = false;
     public array  $newConfigGenderTargets = [];
     public array  $newConfigResidenceTargets = ['mukim', 'laju'];
     public string $newConfigFilterDormitoryId = '';
@@ -287,6 +288,9 @@ class BillingConfigurationCreate extends Component
             'manager_ids' => !empty($this->newConfigManagerIds) ? $this->newConfigManagerIds : null,
             'target_type' => $this->newConfigTargetType,
             'target_filters' => !empty($targetFilters) ? $targetFilters : null,
+            'target_audience' => 'santri',
+            'is_visible_to_wali' => true,
+            'exclude_active_pengurus' => $this->newConfigExcludeActivePengurus,
             'can_be_installment' => $this->newConfigCanBeInstallment,
             'is_active' => true,
             'created_by' => auth()->id() ?: User::first()?->id,

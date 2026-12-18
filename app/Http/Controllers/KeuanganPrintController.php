@@ -1003,4 +1003,162 @@ class KeuanganPrintController extends Controller
             }
         }
     }
+
+    protected function authorizePengurusPrint(): void
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('super-admin') && !$user->can('view-tagihan-pengurus') && !$user->can('manage-tagihan-pengurus'))) {
+            abort(403, 'Anda tidak memiliki hak akses mencetak lembar checklist Syahriah Pengurus.');
+        }
+
+        if ($this->isPengurusGenderBlocked()) {
+            abort(403, 'Akses cetak Syahriah Pengurus dibatasi ketat berdasarkan unit Putra/Putri. Akun Anda belum memiliki cakupan gender.');
+        }
+    }
+
+    /**
+     * Cetak Kertas Checklist Syahriah Bulanan Pengurus (12 Bulan / Sem 1 / Sem 2) untuk pencatatan offline.
+     */
+    public function checklistPengurusBulanan(Request $request): View
+    {
+        $this->authorizePengurusPrint();
+
+        $scope           = $this->pengurusGenderScope();
+        $requestedGender = strtoupper(trim((string) $request->query('gender', '')));
+        $effectiveGender = $scope ?: (in_array($requestedGender, ['L', 'P'], true) ? $requestedGender : '');
+
+        $year           = max(2020, min(2100, (int) $request->query('year', now()->year)));
+        $period         = in_array($request->query('period', 'full'), ['full', 'sem1', 'sem2'], true)
+            ? $request->query('period', 'full')
+            : 'full';
+        $paperSize      = $request->query('paper_size', 'a4') === 'f4' ? 'f4' : 'a4';
+        $printMode      = $request->query('print_mode', 'history') === 'blank' ? 'blank' : 'history';
+        $extraBlankRows = max(0, min(15, (int) $request->query('extra_rows', 3)));
+
+        $allMonths = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+            7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+        $months = match ($period) {
+            'sem1'  => array_slice($allMonths, 0, 6, true),
+            'sem2'  => array_slice($allMonths, 6, 6, true),
+            default => $allMonths,
+        };
+
+        $pengurusConfigs = BillingConfiguration::forPengurus()
+            ->where('type', 'syahriah_pengurus')
+            ->get();
+        $pengurusConfigIds = $pengurusConfigs->pluck('id')->all();
+
+        $tariffL = $pengurusConfigs->first(fn($c) => in_array('L', (array) ($c->target_filters['genders'] ?? []), true))?->amount ?? 0;
+        $tariffP = $pengurusConfigs->first(fn($c) => in_array('P', (array) ($c->target_filters['genders'] ?? []), true))?->amount ?? 0;
+
+        $waivedPersonIds = !empty($pengurusConfigIds)
+            ? \App\Modules\Keuangan\Models\BillingException::whereIn('billing_config_id', $pengurusConfigIds)
+                ->where('exception_type', 'waived')
+                ->pluck('person_id')
+                ->unique()
+                ->all()
+            : [];
+
+        $persons = Person::activePengurus()
+            ->when($effectiveGender !== '', fn($q) => $q->where('gender', $effectiveGender))
+            ->orderBy('name')
+            ->get();
+
+        $personIds = $persons->pluck('id')->all();
+
+        $billsByPerson = [];
+        $priorArrears  = [];
+        if (!empty($personIds)) {
+            $yearBills = Bill::whereIn('person_id', $personIds)
+                ->where('bill_type', 'syahriah_pengurus')
+                ->where('period_year', $year)
+                ->get();
+
+            foreach ($yearBills as $b) {
+                $billsByPerson[$b->person_id][(int) $b->period_month] = $b;
+            }
+
+            $priorArrears = Bill::whereIn('person_id', $personIds)
+                ->where('bill_type', 'syahriah_pengurus')
+                ->whereIn('status', ['unpaid', 'partial'])
+                ->where('period_year', '<', $year)
+                ->selectRaw('person_id, COALESCE(SUM(amount - amount_paid), 0) as total_rem')
+                ->groupBy('person_id')
+                ->pluck('total_rem', 'person_id')
+                ->all();
+        }
+
+        $rows = $persons->map(function ($p) use ($billsByPerson, $priorArrears, $waivedPersonIds) {
+            return [
+                'person'        => $p,
+                'is_waived'     => in_array($p->id, $waivedPersonIds, true),
+                'bills'         => $billsByPerson[$p->id] ?? [],
+                'prior_arrears' => (float) ($priorArrears[$p->id] ?? 0.0),
+            ];
+        });
+
+        return view('print.checklist-pengurus-monthly', [
+            'rows'            => $rows,
+            'months'          => $months,
+            'year'            => $year,
+            'period'          => $period,
+            'effectiveGender' => $effectiveGender,
+            'isGenderScoped'  => $scope !== null,
+            'paperSize'       => $paperSize,
+            'printMode'       => $printMode,
+            'extraBlankRows'  => $extraBlankRows,
+            'tariffL'         => (float) $tariffL,
+            'tariffP'         => (float) $tariffP,
+        ]);
+    }
+
+    /**
+     * Cetak Kertas Checklist Event / Insidental Pengurus (1 Event = 1 Lembar Offline, urut A-Z sama dengan layar).
+     */
+    public function checklistPengurusEvent(Request $request, string $configId): View
+    {
+        $this->authorizePengurusPrint();
+
+        $config = BillingConfiguration::forPengurus()
+            ->where('type', 'event_pengurus')
+            ->findOrFail($configId);
+
+        $scope = $this->pengurusGenderScope();
+        $cfgGenders = is_array($config->target_filters) ? (array) ($config->target_filters['genders'] ?? ['L', 'P']) : ['L', 'P'];
+        if ($scope !== null && !empty($cfgGenders) && !in_array($scope, $cfgGenders, true)) {
+            abort(403, 'Event ini berada di luar cakupan unit gender Anda.');
+        }
+
+        $requestedGender = strtoupper(trim((string) $request->query('gender', '')));
+        $effectiveGender = $scope ?: (in_array($requestedGender, ['L', 'P'], true) ? $requestedGender : '');
+
+        $paperSize      = $request->query('paper_size', 'a4') === 'f4' ? 'f4' : 'a4';
+        $printMode      = $request->query('print_mode', 'history') === 'blank' ? 'blank' : 'history';
+        $extraBlankRows = max(0, min(15, (int) $request->query('extra_rows', 3)));
+
+        $bills = Bill::with(['person', 'payments'])
+            ->select('bills.*')
+            ->join('persons', 'persons.id', '=', 'bills.person_id')
+            ->where('bills.bill_type', 'event_pengurus')
+            ->where('bills.billing_config_id', $config->id)
+            ->when($effectiveGender !== '', fn($q) => $q->where('persons.gender', $effectiveGender))
+            ->orderBy('persons.name')
+            ->get();
+
+        $eventYear = (int) (($config->target_filters['event_year'] ?? null)
+            ?: ($config->due_date_specific ? $config->due_date_specific->year : now()->year));
+
+        return view('print.checklist-pengurus-event', [
+            'config'          => $config,
+            'bills'           => $bills,
+            'eventYear'       => $eventYear,
+            'effectiveGender' => $effectiveGender,
+            'isGenderScoped'  => $scope !== null,
+            'paperSize'       => $paperSize,
+            'printMode'       => $printMode,
+            'extraBlankRows'  => $extraBlankRows,
+        ]);
+    }
 }

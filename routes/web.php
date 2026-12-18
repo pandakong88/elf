@@ -135,9 +135,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/keuangan/billing/{id}/edit', \App\Livewire\Keuangan\BillingConfigurationEdit::class)->name('keuangan.billing.edit');
     Route::get('/keuangan/billing/{id}/print-setup', \App\Livewire\Keuangan\BillingConfigurationPrintSetup::class)->name('keuangan.billing.print-setup');
     Route::get('/keuangan/lembar-setoran', \App\Livewire\Keuangan\LembarSetoranKolektif::class)->name('keuangan.lembar-setoran');
+    Route::get('/keuangan/surat-tagihan', \App\Livewire\Keuangan\SuratTagihanManager::class)->name('keuangan.surat-tagihan');
+    Route::get('/keuangan/surat-tagihan/batch/{batchId}/pdf', [\App\Http\Controllers\BillingNoticePdfController::class, 'batchPdf'])->name('keuangan.surat-tagihan.batch.pdf');
+    Route::get('/keuangan/surat-tagihan/notice/{noticeId}/pdf', [\App\Http\Controllers\BillingNoticePdfController::class, 'noticePdf'])->name('keuangan.surat-tagihan.notice.pdf');
     Route::get('/keuangan/majek', \App\Livewire\Keuangan\MajekManager::class)->name('keuangan.majek');
     Route::get('/keuangan/tarif-pendaftaran', \App\Livewire\Keuangan\RegistrationTariffManager::class)->name('keuangan.tarif-pendaftaran');
     Route::get('/keuangan/pinjaman-santri', \App\Livewire\Keuangan\PinjamanSantriManager::class)->name('keuangan.pinjaman-santri');
+    Route::get('/keuangan/syahriah-pengurus', \App\Livewire\Keuangan\PengurusBillingManager::class)->name('keuangan.syahriah-pengurus');
 
     // Koperasi Kitab Pages
     Route::get('/koperasi', \App\Livewire\Koperasi\KoperasiCatalogManager::class)->name('koperasi.index');
@@ -157,4 +161,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/print/checklist-komplek', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistKomplek'])->name('print.checklist-komplek');
     Route::get('/print/checklist-kelas', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistKelas'])->name('print.checklist-kelas');
     Route::get('/print/checklist-config/{id}', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistConfig'])->name('print.checklist-config');
+    Route::get('/print/checklist-pengurus-bulanan', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistPengurusBulanan'])->name('print.checklist-pengurus-bulanan');
+    Route::get('/print/checklist-pengurus-event/{configId}', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistPengurusEvent'])->name('print.checklist-pengurus-event');
 });

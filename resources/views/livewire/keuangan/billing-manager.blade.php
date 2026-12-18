@@ -1755,55 +1755,132 @@
                         </div>
                     </div>
 
-                    {{-- Payment Form --}}
+                    {{-- Payment Form (Sticky + Auto-FIFO Budget + Simulasi Alokasi) --}}
                     @if($selectedSantri)
-                        <div x-data="{ 
-                            totalSelected: {{ $this->selectedBillsTotal }},
-                            payAmount: @entangle('payAmount')
-                        }" x-effect="totalSelected = {{ $this->selectedBillsTotal }}" class="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800 p-5 rounded-3xl shadow-sm space-y-4">
-                            <div>
-                                <span class="block text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">Formulir Pembayaran</span>
-                                <p class="text-[10px] text-slate-500 mt-0.5">Centang tagihan di kanan lalu isi nominal.</p>
+                        @php
+                            $allocPreview = $this->cashierAllocationPreview;
+                            $selectedTotalVal = $this->selectedBillsTotal;
+                        @endphp
+                        <div class="lg:sticky lg:top-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 rounded-3xl shadow-sm space-y-4">
+                            <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <span class="block text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">💳 Formulir Pembayaran</span>
+                                    <p class="text-[10px] text-slate-500 mt-0.5">Centang tagihan di kanan atau pakai Auto-FIFO nominal.</p>
+                                </div>
+                                @if(!empty($selectedBillIds))
+                                    <button type="button" wire:click="selectCashierQuickMode('clear')"
+                                        class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/40 text-[10px] font-extrabold text-slate-500 hover:text-rose-600 transition-colors shrink-0">
+                                        ✕ Reset
+                                    </button>
+                                @endif
                             </div>
 
+                            {{-- Auto-FIFO dari Nominal Uang --}}
+                            <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
+                                <label class="block text-[10px] font-extrabold text-indigo-800 dark:text-indigo-300 uppercase tracking-wider">
+                                    ⚡ Alokasi Cepat dari Nominal (Auto-FIFO)
+                                </label>
+                                <div class="flex items-center gap-1.5">
+                                    <input type="number"
+                                           wire:model="cashierFifoBudget"
+                                           wire:keydown.enter.prevent="applyCashierFifoBudget"
+                                           placeholder="Misal: 150000"
+                                           min="1000"
+                                           step="1000"
+                                           class="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-slate-800 dark:text-slate-100 rounded-xl px-3 py-1.5 text-xs font-bold text-right focus:ring-2 focus:ring-indigo-500">
+                                    <button type="button"
+                                            wire:click="applyCashierFifoBudget"
+                                            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-extrabold shadow-xs transition-all shrink-0">
+                                        Alokasikan
+                                    </button>
+                                </div>
+                                <p class="text-[9px] text-indigo-700/80 dark:text-indigo-300/80 leading-snug">
+                                    Otomatis memilih tagihan paling tua (FIFO) hingga pas nominal uang yang diserahkan.
+                                </p>
+                            </div>
+
+                            {{-- Total Terpilih --}}
                             <div>
-                                <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Total Terpilih</label>
-                                <div class="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl text-lg font-extrabold text-emerald-600 dark:text-emerald-400 border border-emerald-200/50 dark:border-emerald-800/30">
-                                    Rp {{ number_format($this->selectedBillsTotal, 0, ',', '.') }}
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Total Terpilih</label>
+                                    <span class="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                                        {{ count($selectedBillIds) }} item
+                                    </span>
+                                </div>
+                                <div class="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/25 rounded-2xl text-xl font-black text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/40 flex items-center justify-between">
+                                    <span>Rp {{ number_format($selectedTotalVal, 0, ',', '.') }}</span>
+                                    @if($selectedTotalVal > 0 && (float)$payAmount !== (float)$selectedTotalVal)
+                                        <button type="button" wire:click="setExactPayAmount"
+                                            class="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[9px] font-black uppercase">
+                                            Uang Pas
+                                        </button>
+                                    @endif
+                                </div>
+                            </div>
+
+                            {{-- Uang Diterima + Preview Alokasi Cicilan Real-Time --}}
+                            <div>
+                                <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Uang Diterima (Rp)</label>
+                                <input type="number"
+                                       wire:model.live.debounce.250ms="payAmount"
+                                       min="0"
+                                       step="1000"
+                                       class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 text-right font-black">
+                                @error('payAmount')
+                                    <p class="text-[10px] text-rose-500 mt-1 font-semibold">⚠ {{ $message }}</p>
+                                @enderror
+
+                                @if(!empty($selectedBillIds) && $payAmount > 0)
+                                    <div class="mt-2 p-2.5 rounded-xl text-[10px] leading-relaxed border
+                                        {{ $allocPreview['partial_count'] > 0
+                                            ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200'
+                                            : 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-900/50 text-emerald-800 dark:text-emerald-300' }}">
+                                        <div class="font-extrabold">
+                                            Simulasi Alokasi FIFO:
+                                            @if($allocPreview['full_count'] > 0)
+                                                <span>✅ {{ $allocPreview['full_count'] }} Lunas</span>
+                                            @endif
+                                            @if($allocPreview['partial_count'] > 0)
+                                                <span>{{ $allocPreview['full_count'] > 0 ? ' · ' : '' }}⏳ {{ $allocPreview['partial_count'] }} Cicilan</span>
+                                            @endif
+                                        </div>
+                                        @if($allocPreview['partial_label'])
+                                            <div class="mt-0.5 text-[9.5px] opacity-90">
+                                                Sisa cicilan pada <strong>{{ $allocPreview['partial_label'] }}</strong>: Rp {{ number_format($allocPreview['partial_remaining'], 0, ',', '.') }}
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endif
+                            </div>
+
+                            {{-- Metode Setoran (Segmented Buttons) --}}
+                            <div>
+                                <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Metode Setoran</label>
+                                <div class="grid grid-cols-3 gap-1.5">
+                                    @foreach(['CASH' => '💵 Tunai', 'TRANSFER' => '🏦 Transfer', 'EWALLET' => '📱 E-Wallet'] as $mKey => $mText)
+                                        <button type="button"
+                                                wire:click="$set('payMethod', '{{ $mKey }}')"
+                                                class="py-2 px-2 rounded-xl text-[11px] font-extrabold border transition-all {{ $payMethod === $mKey ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-emerald-400' }}">
+                                            {{ $mText }}
+                                        </button>
+                                    @endforeach
                                 </div>
                             </div>
 
                             <div>
-                                <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Uang Diterima (Rp)</label>
-                                <input type="number" x-model.number="payAmount" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-4 py-2.5 text-sm focus:ring-emerald-500 text-right font-bold">
-                                @error('payAmount')
-                                    <p class="text-[10px] text-rose-500 mt-1 font-semibold">⚠ {{ $message }}</p>
-                                @enderror
-                            </div>
-
-                            <div>
-                                <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Metode Setoran</label>
-                                <select wire:model="payMethod" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-4 py-2 text-xs focus:ring-emerald-500 font-bold">
-                                    <option value="CASH">💵 Cash (Tunai)</option>
-                                    <option value="TRANSFER">🏦 Transfer Bank</option>
-                                    <option value="EWALLET">📱 E-Wallet</option>
-                                </select>
-                            </div>
-
-                            <div>
                                 <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Catatan</label>
-                                <input type="text" wire:model="payNotes" placeholder="Opsional: catatan transaksi..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-4 py-2 text-xs focus:ring-emerald-500">
+                                <input type="text" wire:model="payNotes" placeholder="Opsional: catatan transaksi..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-3.5 py-2 text-xs focus:ring-emerald-500">
                             </div>
 
                             @if(!empty($selectedBillIds))
                                 <button wire:click="initiatePayment"
-                                    class="w-full px-5 py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                    Catat Pembayaran ({{ count($selectedBillIds) }} tagihan)
+                                    class="w-full px-5 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99] text-white rounded-2xl text-xs font-black transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Catat Pembayaran ({{ count($selectedBillIds) }} tagihan)</span>
                                 </button>
                             @else
-                                <div class="w-full px-5 py-3 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-xl text-xs font-bold text-center">
-                                    ☑ Centang tagihan terlebih dahulu
+                                <div class="w-full px-5 py-3 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-2xl text-xs font-bold text-center">
+                                    ☑ Centang tagihan atau gunakan Auto-FIFO
                                 </div>
                             @endif
                         </div>
@@ -1824,42 +1901,151 @@
                             $monthNames = [1=>'Jan',2=>'Feb',3=>'Mar',4=>'Apr',5=>'Mei',6=>'Jun',7=>'Jul',8=>'Agt',9=>'Sep',10=>'Okt',11=>'Nov',12=>'Des'];
                             $nowMonth = (int)now()->format('n');
                             $nowYear  = (int)now()->format('Y');
+                            $cSummary = $this->cashierSummary;
+                            $sActiveRoom = $selectedSantri->roomAssignments->firstWhere('is_active', true)?->room;
+                            $sDormName   = $sActiveRoom?->dormitory?->name ?? 'Laju';
+                            $sRoomName   = $sActiveRoom?->name;
+                            $sKelasName  = $selectedSantri->madrasahEnrollments->firstWhere('is_active', true)?->kelas?->name ?? 'Non-Madrasah';
                         @endphp
 
-                        {{-- Profile Header --}}
-                        <div class="p-5 bg-slate-900 text-white rounded-3xl shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                            <div class="flex items-center gap-4">
-                                <div class="w-12 h-12 bg-emerald-500 rounded-2xl flex items-center justify-center font-extrabold text-xl text-white shrink-0">
-                                    {{ substr($selectedSantri->name, 0, 1) }}
-                                </div>
-                                <div>
-                                    <h2 class="text-base font-bold">{{ $selectedSantri->name }}</h2>
-                                    <span class="text-xs text-slate-400">
-                                        NIS: {{ $selectedSantri->nis ?? '—' }} &nbsp;|&nbsp;
-                                        {{ $selectedSantri->gender === 'L' ? '👦 Putra' : '👧 Putri' }}
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-3 shrink-0">
-                                <div class="flex gap-4 text-xs">
-                                    <div>
-                                        <span class="text-slate-500 text-[9px] uppercase tracking-wider block">Komplek</span>
-                                        <span class="font-bold text-emerald-400">{{ $selectedSantri->roomAssignments->firstWhere('is_active', true)?->room?->dormitory?->name ?? 'Laju' }}</span>
+                        {{-- Profile Header (Rapi 2-Baris, Responsif Tanpa Berdesakan) --}}
+                        <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl shadow-sm border border-slate-800 overflow-hidden">
+                            <div class="p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                                <div class="flex items-center gap-3.5 min-w-0">
+                                    <div class="w-12 h-12 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl flex items-center justify-center font-black text-xl text-white shrink-0 shadow-md shadow-emerald-500/20">
+                                        {{ substr($selectedSantri->name, 0, 1) }}
                                     </div>
-                                    <div>
-                                        <span class="text-slate-500 text-[9px] uppercase tracking-wider block">Kelas</span>
-                                        <span class="font-bold text-amber-400">{{ $selectedSantri->madrasahEnrollments->firstWhere('is_active', true)?->kelas?->name ?? 'Non-Madrasah' }}</span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <h2 class="text-base sm:text-lg font-black tracking-tight truncate">{{ $selectedSantri->name }}</h2>
+                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold {{ $selectedSantri->gender === 'P' ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30' : 'bg-sky-500/20 text-sky-300 border border-sky-500/30' }}">
+                                                {{ $selectedSantri->gender === 'L' ? '👦 Putra' : '👧 Putri' }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                            <span>NIS: <strong class="text-slate-200">{{ $selectedSantri->nis ?? '—' }}</strong></span>
+                                            <span>🏠 <strong class="text-emerald-400">{{ $sDormName }}@if($sRoomName) · {{ $sRoomName }}@endif</strong></span>
+                                            <span>🏫 <strong class="text-amber-400">{{ $sKelasName }}</strong></span>
+                                        </div>
                                     </div>
                                 </div>
-                                <button type="button" wire:click="openLeaveModal" class="px-3 py-2 bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-white border border-indigo-500/30 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                    <span>Kelola Cuti</span>
-                                </button>
-                                <button type="button" wire:click="openKasirAddBillModal" class="px-3 py-2 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-white border border-emerald-500/30 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-                                    <span>Buka Tagihan Di Muka</span>
-                                </button>
+
+                                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                    <button type="button" wire:click="openLeaveModal"
+                                        class="px-3 py-2 bg-indigo-500/15 hover:bg-indigo-500 text-indigo-200 hover:text-white border border-indigo-500/30 rounded-xl text-[11px] font-extrabold transition-all flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                        <span>Kelola Cuti</span>
+                                    </button>
+                                    <button type="button" wire:click="openKasirAddBillModal"
+                                        class="px-3 py-2 bg-emerald-500/15 hover:bg-emerald-500 text-emerald-200 hover:text-white border border-emerald-500/30 rounded-xl text-[11px] font-extrabold transition-all flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                                        <span>Buka Tagihan Di Muka</span>
+                                    </button>
+                                    <a href="{{ route('portal-wali.dashboard', $selectedSantri->id) }}" target="_blank"
+                                        class="px-3 py-2 bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border border-white/15 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1"
+                                        title="Buka tampilan Portal Wali santri ini">
+                                        <span>Portal Wali</span>
+                                        <span>↗</span>
+                                    </a>
+                                </div>
                             </div>
+
+                            {{-- 4 KPI Saldo Santri (Compact Strip) --}}
+                            <div class="grid grid-cols-2 sm:grid-cols-4 border-t border-white/10 bg-slate-950/50 divide-x divide-y sm:divide-y-0 divide-white/10">
+                                <div class="px-4 py-3">
+                                    <span class="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Tunggakan s.d. Bulan Ini</span>
+                                    @if($cSummary['arrears_now_total'] > 0)
+                                        <span class="block text-sm font-black text-rose-400 mt-0.5">Rp {{ number_format($cSummary['arrears_now_total'], 0, ',', '.') }}</span>
+                                        <span class="block text-[9px] text-slate-400">{{ $cSummary['arrears_now_count'] }} tagihan aktif</span>
+                                    @else
+                                        <span class="block text-sm font-black text-emerald-400 mt-0.5">Lunas ✓</span>
+                                        <span class="block text-[9px] text-slate-500">Tidak ada tunggakan</span>
+                                    @endif
+                                </div>
+                                <div class="px-4 py-3">
+                                    <span class="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Tagihan Mendatang</span>
+                                    @if($cSummary['future_unpaid_total'] > 0)
+                                        <span class="block text-sm font-black text-sky-400 mt-0.5">Rp {{ number_format($cSummary['future_unpaid_total'], 0, ',', '.') }}</span>
+                                        <span class="block text-[9px] text-slate-400">{{ $cSummary['future_unpaid_count'] }} item belum jatuh tempo</span>
+                                    @else
+                                        <span class="block text-sm font-black text-slate-400 mt-0.5">Rp 0</span>
+                                        <span class="block text-[9px] text-slate-500">Belum ada / sudah lunas</span>
+                                    @endif
+                                </div>
+                                <div class="px-4 py-3">
+                                    <span class="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Masuk Tahun {{ $cashierYear }}</span>
+                                    <span class="block text-sm font-black text-emerald-400 mt-0.5">Rp {{ number_format($cSummary['paid_this_year_total'], 0, ',', '.') }}</span>
+                                    <span class="block text-[9px] text-slate-400">Total terbayar</span>
+                                </div>
+                                <div class="px-4 py-3">
+                                    <span class="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Transfer Portal</span>
+                                    @if($cSummary['pending_transfer_count'] > 0)
+                                        <span class="block text-sm font-black text-amber-400 mt-0.5">⏳ {{ $cSummary['pending_transfer_count'] }} Pending</span>
+                                        <span class="block text-[9px] text-amber-300/80">Cek sebelum input tunai</span>
+                                    @else
+                                        <span class="block text-sm font-black text-slate-300 mt-0.5">Aman ✓</span>
+                                        <span class="block text-[9px] text-slate-500">Tidak ada pending</span>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- SMART CASHIER TOOLBAR: MODE FIFO + AKSI CEPAT + LOMPAT TAHUN TUNGGAKAN --}}
+                        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 shadow-2xs space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                {{-- Toggle Mode FIFO (Seperti Lembar Setoran Kolektif) --}}
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <button type="button"
+                                            wire:click="toggleCashierFifo"
+                                            class="px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all flex items-center gap-1.5 {{ $cashierFifoEnabled ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800' : 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800' }}"
+                                            title="Klik untuk beralih antara Mode FIFO Otomatis Lintas Tahun dan Mode Bebas">
+                                        <span>{{ $cashierFifoEnabled ? '🔒 FIFO Lintas Tahun: AKTIF' : '🔓 Mode Bebas (Non-FIFO)' }}</span>
+                                    </button>
+
+                                    @if($cSummary['oldest_unpaid_year'] && $cSummary['oldest_unpaid_year'] < $cashierYear)
+                                        <button type="button"
+                                                wire:click="jumpCashierToYear({{ $cSummary['oldest_unpaid_year'] }})"
+                                                class="px-2.5 py-1.5 rounded-xl text-[10px] font-black bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition-all">
+                                            ↩ Lompat ke Tunggakan {{ $cSummary['oldest_unpaid_year'] }}
+                                        </button>
+                                    @endif
+
+                                    @if($cashierOriginYear && $cashierOriginYear !== $cashierYear)
+                                        <button type="button"
+                                                wire:click="jumpCashierBackToOriginYear"
+                                                class="px-2.5 py-1.5 rounded-xl text-[10px] font-black bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all">
+                                            ↪ Kembali ke {{ $cashierOriginYear }}
+                                        </button>
+                                    @endif
+                                </div>
+
+                                {{-- Tombol Pilih Cepat Global --}}
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <button type="button" wire:click="selectCashierQuickMode('due_now')"
+                                        class="px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-2xs">
+                                        ⚡ Semua s.d. Bulan Ini
+                                    </button>
+                                    @if($cSummary['future_unpaid_count'] > 0)
+                                        <button type="button" wire:click="selectCashierQuickMode('all_with_future')"
+                                            class="px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold bg-sky-600 hover:bg-sky-700 text-white transition-all shadow-2xs">
+                                            📅 + Termasuk Mendatang
+                                        </button>
+                                    @endif
+                                    @if(!empty($selectedBillIds))
+                                        <button type="button" wire:click="selectCashierQuickMode('clear')"
+                                            class="px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 border border-slate-200 dark:border-slate-700 transition-all">
+                                            ✕ Batal ({{ count($selectedBillIds) }})
+                                        </button>
+                                    @endif
+                                </div>
+                            </div>
+
+                            @if($cashierFifoNotice)
+                                <div class="px-3 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 flex items-center justify-between gap-2">
+                                    <span>ℹ️ {{ $cashierFifoNotice }}</span>
+                                    <button type="button" wire:click="dismissCashierFifoNotice" class="text-indigo-500 hover:text-indigo-800 dark:hover:text-white font-black text-xs shrink-0">✕</button>
+                                </div>
+                            @endif
                         </div>
 
                         {{-- 0: TUNGGAKAN LAMA --}}
@@ -1939,6 +2125,10 @@
                                     <input type="checkbox" class="rounded text-amber-500 accent-amber-500 w-3.5 h-3.5" disabled checked>
                                     <span class="text-amber-600 dark:text-amber-400">Cicilan / Parsial</span>
                                 </span>
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span class="w-3.5 h-3.5 rounded bg-sky-100 dark:bg-sky-900/60 border border-sky-400 inline-block"></span>
+                                    <span class="text-sky-700 dark:text-sky-400">Tagihan Mendatang</span>
+                                </span>
                                 <span class="inline-flex items-center gap-1.5 text-slate-400">
                                     <span class="text-slate-300 dark:text-slate-600 font-bold">—</span>
                                     <span>Belum Terbit</span>
@@ -1962,19 +2152,29 @@
                                         $santriBillYears
                                     )))->sortDesc()->values();
                                 @endphp
-                                <select wire:model.live="cashierYear" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold focus:ring-2 focus:ring-emerald-500 shadow-sm cursor-pointer">
-                                    @foreach($availableCashierYears as $y)
-                                        <option value="{{ $y }}">
-                                            Tahun {{ $y }}
-                                            @if($y === $currentY) — Tahun Ini ✓
-                                            @elseif($y === $currentY + 1) — Tahun Depan
-                                            @elseif($y > $currentY + 1) — Di Muka (+{{ $y - $currentY }} Th)
-                                            @elseif($y === $currentY - 1) — Tahun Lalu
-                                            @else — Lampau
-                                            @endif
-                                        </option>
-                                    @endforeach
-                                </select>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" wire:click="decrementCashierYear"
+                                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-black transition-all" title="Tahun Sebelumnya">
+                                        ◀
+                                    </button>
+                                    <select wire:model.live="cashierYear" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold focus:ring-2 focus:ring-emerald-500 shadow-sm cursor-pointer">
+                                        @foreach($availableCashierYears as $y)
+                                            <option value="{{ $y }}">
+                                                Tahun {{ $y }}
+                                                @if($y === $currentY) — Tahun Ini ✓
+                                                @elseif($y === $currentY + 1) — Tahun Depan
+                                                @elseif($y > $currentY + 1) — Di Muka (+{{ $y - $currentY }} Th)
+                                                @elseif($y === $currentY - 1) — Tahun Lalu
+                                                @else — Lampau
+                                                @endif
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <button type="button" wire:click="incrementCashierYear"
+                                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-black transition-all" title="Tahun Berikutnya">
+                                        ▶
+                                    </button>
+                                </div>
                             </div>
 
                             @if(empty($bulananBills))
@@ -2021,8 +2221,9 @@
                                                             $leaveInfo = $configData['leaves'][$mNum] ?? null;
                                                             $isOnLeave = ($bill && $bill->status === 'exempt') || !empty($leaveInfo);
                                                             $leaveReason = $leaveInfo['reason'] ?? ($bill?->notes ? trim(str_replace(['[CUTI:', ']'], '', $bill->notes)) : 'Izin Cuti');
+                                                            $isFutureCell = ($cashierYear > $nowYear) || ($cashierYear === $nowYear && $mNum > $nowMonth);
                                                         @endphp
-                                                        <td class="py-2 px-1 text-center {{ ($bill && $bill->status === 'partial') ? 'bg-amber-500/5 dark:bg-amber-950/20' : '' }}">
+                                                        <td class="py-2 px-1 text-center {{ ($bill && $bill->status === 'partial') ? 'bg-amber-500/5 dark:bg-amber-950/20' : ($isFutureCell && $bill && $bill->status === 'unpaid' ? 'bg-sky-50/70 dark:bg-sky-950/20' : '') }}">
                                                             @if($isOnLeave)
                                                                 <span title="Status: CUTI ({{ $leaveReason }})"
                                                                     class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[8px] font-black bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 tracking-wider shadow-2xs cursor-default">
@@ -2050,6 +2251,12 @@
                                                                         <input type="checkbox" wire:model.live="selectedBillIds" value="{{ $bill->id }}"
                                                                             class="rounded text-amber-500 accent-amber-500 focus:ring-amber-400 w-4 h-4 border-amber-400">
                                                                         <span class="inline-flex items-center text-[7px] font-black bg-amber-500/20 text-amber-700 dark:text-amber-300 px-1 rounded scale-90 whitespace-nowrap">⏳ TF Portal</span>
+                                                                    </label>
+                                                                @elseif($isFutureCell)
+                                                                    <label class="cursor-pointer flex flex-col items-center justify-center gap-0.5" title="Tagihan Mendatang (Belum Jatuh Tempo) — Rp {{ number_format($bill->amount, 0, ',', '.') }}">
+                                                                        <input type="checkbox" wire:model.live="selectedBillIds" value="{{ $bill->id }}"
+                                                                            class="rounded text-sky-600 accent-sky-600 focus:ring-sky-500 w-4 h-4 border-sky-400">
+                                                                        <span class="text-[7px] font-black text-sky-600 dark:text-sky-400 leading-none">Muka</span>
                                                                     </label>
                                                                 @else
                                                                     <label class="cursor-pointer flex items-center justify-center" title="Belum Bayar — Rp {{ number_format($bill->amount, 0, ',', '.') }}">
@@ -2096,6 +2303,7 @@
                                                         $isOnLeave = ($bill && $bill->status === 'exempt') || !empty($leaveInfo);
                                                         $leaveReason = $leaveInfo['reason'] ?? ($bill?->notes ? trim(str_replace(['[CUTI:', ']'], '', $bill->notes)) : 'Izin Cuti');
                                                         $isSelected = $bill && in_array($bill->id, $selectedBillIds);
+                                                        $isFutureChip = ($cashierYear > $nowYear) || ($cashierYear === $nowYear && $mNum > $nowMonth);
                                                     @endphp
                                                     @if($isOnLeave)
                                                         <div class="py-2 px-1 rounded-xl bg-slate-100/80 dark:bg-slate-850 border border-slate-200 dark:border-slate-700/80 text-center" title="Status: CUTI ({{ $leaveReason }})">
@@ -2121,10 +2329,12 @@
                                                         </label>
                                                     @else
                                                         <label class="cursor-pointer py-2 px-1 rounded-xl border text-center transition-all block
-                                                            {{ $isSelected ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40' }}">
+                                                            {{ $isSelected
+                                                                ? ($isFutureChip ? 'bg-sky-600 text-white border-sky-600 shadow-xs' : 'bg-emerald-500 text-white border-emerald-500 shadow-xs')
+                                                                : ($isFutureChip ? 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 hover:border-sky-400' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40') }}">
                                                             <input type="checkbox" wire:model.live="selectedBillIds" value="{{ $bill->id }}" class="hidden">
                                                             <span class="block text-[8px] font-black uppercase">{{ $isSelected ? '✓ ' : '' }}{{ $mLabel }}</span>
-                                                            <span class="text-[8px] font-extrabold opacity-80 block truncate">{{ number_format($bill->amount/1000, 0) }}k</span>
+                                                            <span class="text-[8px] font-extrabold opacity-80 block truncate">{{ $isFutureChip ? 'Muka ' : '' }}{{ number_format($bill->amount/1000, 0) }}k</span>
                                                         </label>
                                                     @endif
                                                 @endforeach
