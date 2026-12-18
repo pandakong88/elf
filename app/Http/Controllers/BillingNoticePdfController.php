@@ -189,16 +189,11 @@ class BillingNoticePdfController extends Controller
             abort(403);
         }
 
-        $allowed = $user->hasRole([
-            'super-admin', 'admin', 'manajemen', 'pengasuh',
-            'bendahara', 'bendahara-pondok', 'bendahara-pusat',
-            'bendahara-unit', 'bendahara-putra', 'bendahara-putri',
-        ]) || $user->canAny([
-            'view-tagihan', 'record-pembayaran', 'manage-billing-config', 'manage-setoran-kolektif',
-        ]);
+        $allowed = $user->hasRole('super-admin')
+            || $user->canAny(['view-surat-tagihan', 'manage-surat-tagihan']);
 
         if (!$allowed) {
-            abort(403, 'Anda tidak memiliki izin mengakses surat tagihan keuangan.');
+            abort(403, 'Anda tidak memiliki izin mengakses surat tagihan akhir tahun.');
         }
     }
 

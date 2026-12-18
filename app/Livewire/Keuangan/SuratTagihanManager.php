@@ -118,6 +118,12 @@ class SuratTagihanManager extends Component
         $this->targetMonth = (int) $defaultTarget->format('m');
         $this->targetYear = (int) $defaultTarget->format('Y');
 
+        // Jika pengguna hanya punya izin lihat/cetak (tanpa kelola), langsung arahkan ke tab Arsip
+        if (!$this->canManageSuratTagihan()) {
+            $this->activeTab = 'archives';
+            return;
+        }
+
         // Default centang semua konfigurasi aktif santri
         $configs = $service->getSelectableConfigurations();
         $this->includedConfigIds = $configs->pluck('id')->map('strval')->all();
@@ -259,6 +265,8 @@ class SuratTagihanManager extends Component
 
     public function updatedPrimarySignatureUpload(BillingNoticeService $service): void
     {
+        $this->authorizeManage();
+
         $this->validate([
             'primarySignatureUpload' => 'image|mimes:png,jpg,jpeg,webp|max:2048',
         ], [
@@ -281,6 +289,8 @@ class SuratTagihanManager extends Component
 
     public function updatedSecondarySignatureUpload(BillingNoticeService $service): void
     {
+        $this->authorizeManage();
+
         $this->validate([
             'secondarySignatureUpload' => 'image|mimes:png,jpg,jpeg,webp|max:2048',
         ], [
@@ -302,6 +312,8 @@ class SuratTagihanManager extends Component
 
     public function removeSignature(string $slot, BillingNoticeService $service): void
     {
+        $this->authorizeManage();
+
         if ($slot === 'primary') {
             $this->primarySignaturePath = null;
             $service->saveSignaturePreference('notice_primary_sig_path', null);
@@ -321,6 +333,12 @@ class SuratTagihanManager extends Component
 
     public function switchTab(string $tab): void
     {
+        if ($tab === 'create' && !$this->canManageSuratTagihan()) {
+            $this->activeTab = 'archives';
+            $this->toastWarning('Akun Anda hanya memiliki izin lihat & cetak arsip surat tagihan.');
+            return;
+        }
+
         $this->activeTab = in_array($tab, ['create', 'archives']) ? $tab : 'create';
         if ($this->activeTab === 'create') {
             $this->selectedBatchId = null;
@@ -332,6 +350,7 @@ class SuratTagihanManager extends Component
      */
     public function generateUpcomingBills(BillingNoticeService $service): void
     {
+        $this->authorizeManage();
         $this->enforceMinimumTargetPeriod();
 
         if (empty($this->includedConfigIds) && !$this->includeMajek) {
@@ -465,6 +484,7 @@ class SuratTagihanManager extends Component
      */
     public function saveBatchArchive(BillingNoticeService $service): void
     {
+        $this->authorizeManage();
         $this->enforceMinimumTargetPeriod();
 
         $this->validate([
@@ -575,6 +595,8 @@ class SuratTagihanManager extends Component
 
     public function openEditBatchModal(): void
     {
+        $this->authorizeManage();
+
         if (!$this->selectedBatchId) {
             return;
         }
@@ -620,6 +642,8 @@ class SuratTagihanManager extends Component
      */
     public function applyAlFithrohKopToEdit(): void
     {
+        $this->authorizeManage();
+
         $batch = $this->selectedBatchId ? BillingNoticeBatch::find($this->selectedBatchId) : null;
         $this->editInstitutionSubtitle = \App\Support\KopResmiAlFithroh::SUBTITLE;
         $this->editInstitutionName     = \App\Support\KopResmiAlFithroh::NAME;
@@ -634,6 +658,8 @@ class SuratTagihanManager extends Component
      */
     public function saveBatchEdits(): void
     {
+        $this->authorizeManage();
+
         if (!$this->selectedBatchId) {
             return;
         }
@@ -698,6 +724,8 @@ class SuratTagihanManager extends Component
 
     public function confirmDeleteBatch(string $batchId): void
     {
+        $this->authorizeManage();
+
         $batch = BillingNoticeBatch::find($batchId);
         if (!$batch || !$this->canAccessGender($batch->gender_scope)) {
             $this->toastError('Tidak diizinkan menghapus arsip unit lain.');
@@ -713,6 +741,8 @@ class SuratTagihanManager extends Component
 
     public function deleteBatch(): void
     {
+        $this->authorizeManage();
+
         if (!$this->confirmDeleteBatchId) {
             return;
         }
@@ -800,23 +830,39 @@ class SuratTagihanManager extends Component
         }));
     }
 
-    private function authorizeAccess(): void
+    private function canViewSuratTagihan(): bool
     {
         $user = auth()->user();
         if (!$user) {
-            abort(403);
+            return false;
         }
 
-        $allowed = $user->hasRole([
-            'super-admin', 'admin', 'manajemen', 'pengasuh',
-            'bendahara', 'bendahara-pondok', 'bendahara-pusat',
-            'bendahara-unit', 'bendahara-putra', 'bendahara-putri',
-        ]) || $user->canAny([
-            'view-tagihan', 'record-pembayaran', 'manage-billing-config', 'manage-setoran-kolektif',
-        ]);
+        return $user->hasRole('super-admin')
+            || $user->canAny(['view-surat-tagihan', 'manage-surat-tagihan']);
+    }
 
-        if (!$allowed) {
+    private function canManageSuratTagihan(): bool
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+
+        return $user->hasRole('super-admin')
+            || $user->can('manage-surat-tagihan');
+    }
+
+    private function authorizeAccess(): void
+    {
+        if (!$this->canViewSuratTagihan()) {
             abort(403, 'Anda tidak memiliki izin mengakses halaman Surat Tagihan Akhir Tahun.');
+        }
+    }
+
+    private function authorizeManage(): void
+    {
+        if (!$this->canManageSuratTagihan()) {
+            abort(403, 'Anda hanya memiliki izin lihat & cetak arsip surat tagihan.');
         }
     }
 
@@ -991,6 +1037,7 @@ class SuratTagihanManager extends Component
             };
 
         return view('livewire.keuangan.surat-tagihan-manager', [
+            'canManageSuratTagihan'    => $this->canManageSuratTagihan(),
             'lockedScope'              => $lockedScope,
             'configs'                  => $configs,
             'dormitories'              => $dormitories,
