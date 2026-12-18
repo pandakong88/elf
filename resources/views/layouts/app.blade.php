@@ -166,7 +166,10 @@
         $canSeeSensusTemplate = auth()->user()->can('manage-census-template');
         $canSeeSensusSection = $canSeeSensusCore || $canSeeSensusTemplate;
 
-        $canSeeKeuanganSection = auth()->user()->hasRole('super-admin')
+        $canSeeSuratTagihan = auth()->user()->hasRole('super-admin')
+            || auth()->user()->canAny(['view-surat-tagihan', 'manage-surat-tagihan']);
+
+        $canSeeBillingControl = auth()->user()->hasRole('super-admin')
             || auth()->user()->hasRole('bendahara-pondok')
             || auth()->user()->hasRole('bendahara-unit')
             || auth()->user()->hasRole('bendahara-putra')
@@ -179,6 +182,8 @@
             || auth()->user()->can('manage-pinjaman-santri')
             || auth()->user()->can('view-tagihan-pengurus')
             || auth()->user()->can('manage-tagihan-pengurus');
+
+        $canSeeKeuanganSection = $canSeeBillingControl || $canSeeSuratTagihan;
 
         $canSeePinjamanSantri = $canSeeKeuanganSection
             && (auth()->user()->hasRole('super-admin') || auth()->user()->can('view-pinjaman-santri') || auth()->user()->can('manage-pinjaman-santri'));
@@ -398,13 +403,15 @@
                 @if($canSeeKeuanganSection)
                     <div class="pt-3.5 pb-1.5 px-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Modul Keuangan</div>
 
-                    <a href="{{ route('keuangan.billing') }}"
-                       @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
-                       @if(request()->routeIs('keuangan.billing*')) data-sidebar-active="true" @endif
-                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.billing*') ? 'bg-slate-800 text-white font-medium' : '' }}">
-                        <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                        <span>Pusat Kendali Keuangan &amp; Tagihan</span>
-                    </a>
+                    @if($canSeeBillingControl)
+                        <a href="{{ route('keuangan.billing') }}"
+                           @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
+                           @if(request()->routeIs('keuangan.billing*')) data-sidebar-active="true" @endif
+                           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm hover:bg-slate-800 hover:text-white transition-all {{ request()->routeIs('keuangan.billing*') ? 'bg-slate-800 text-white font-medium' : '' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                            <span>Pusat Kendali Keuangan &amp; Tagihan</span>
+                        </a>
+                    @endif
 
                     @if(auth()->user()->hasRole('super-admin') || auth()->user()->hasRole('bendahara-pondok') || auth()->user()->hasRole('manajemen') || auth()->user()->hasRole('pengasuh') || auth()->user()->can('manage-setoran-kolektif'))
                         <a href="{{ route('keuangan.lembar-setoran') }}"
@@ -460,7 +467,7 @@
                         </a>
                     @endif
 
-                    @if(auth()->user()->hasRole(['super-admin', 'admin', 'manajemen', 'pengasuh', 'bendahara', 'bendahara-pondok', 'bendahara-pusat', 'bendahara-unit', 'bendahara-putra', 'bendahara-putri']) || auth()->user()->canAny(['view-tagihan', 'record-pembayaran', 'manage-billing-config', 'manage-setoran-kolektif']))
+                    @if($canSeeSuratTagihan)
                         <a href="{{ route('keuangan.surat-tagihan') }}"
                            @click="saveScroll(); if (!isDesktop) sidebarOpen = false"
                            @if(request()->routeIs('keuangan.surat-tagihan*')) data-sidebar-active="true" @endif

@@ -498,8 +498,9 @@ class BillingNoticeTest extends TestCase
         $chunk2 = $this->get(route('keuangan.surat-tagihan.batch.pdf', ['batchId' => $batch->id, 'chunk' => 2, 'per_chunk' => 10]));
         $chunk2->assertNotFound();
 
-        // 4. Uji Gender Guard: Bendahara Putri TIDAK boleh membuka arsip batch Putra
+        // 4. Uji Gender Guard: Bendahara Putri (meski punya manage-surat-tagihan) TIDAK boleh membuka arsip batch Putra
         $putriRole = Role::firstOrCreate(['name' => 'bendahara-putri', 'guard_name' => 'web']);
+        $putriRole->givePermissionTo(\Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'manage-surat-tagihan', 'guard_name' => 'web']));
         $bendaharaPutri = User::factory()->create(['email' => 'bendahara.putri@alfithroh.test']);
         $bendaharaPutri->assignRole($putriRole);
 
@@ -757,5 +758,89 @@ class BillingNoticeTest extends TestCase
         } finally {
             \Carbon\Carbon::setTestNow();
         }
+    }
+
+    public function test_rbac_separates_unauthorized_view_only_and_manage_surat_tagihan(): void
+    {
+        $viewTagihanPerm = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'view-tagihan', 'guard_name' => 'web']);
+        $viewSuratPerm   = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'view-surat-tagihan', 'guard_name' => 'web']);
+        $manageSuratPerm = \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'manage-surat-tagihan', 'guard_name' => 'web']);
+
+        // Siapkan 1 arsip batch Putra
+        $santri = $this->createSantri('Hasan RBAC', 'L', 'aktif');
+        Bill::create([
+            'id'                => Str::uuid()->toString(),
+            'person_id'         => $santri->id,
+            'bill_type'         => 'syahriah_pondok',
+            'billing_config_id' => $this->syahriahConfig->id,
+            'period_month'      => (int) now()->format('m'),
+            'period_year'       => (int) now()->format('Y'),
+            'amount'            => 50000,
+            'amount_paid'       => 0,
+            'status'            => 'unpaid',
+            'created_by'        => $this->superAdmin->id,
+        ]);
+
+        Livewire::actingAs($this->superAdmin)
+            ->test(SuratTagihanManager::class)
+            ->set('genderFilter', 'L')
+            ->set('title', 'Gelombang RBAC Putra')
+            ->set('letterNumber', '099/RBAC/XII/2026')
+            ->call('saveBatchArchive');
+
+        $batch = BillingNoticeBatch::firstOrFail();
+        $notice = $batch->notices()->firstOrFail();
+
+        // 1. User yang HANYA punya view-tagihan (tanpa izin surat tagihan) -> 403 semua endpoint & sidebar tidak tampil!
+        $plainRole = Role::firstOrCreate(['name' => 'pengurus-biasa', 'guard_name' => 'web']);
+        $plainRole->syncPermissions([$viewTagihanPerm]);
+        $plainUser = User::factory()->create(['email' => 'plain@alfithroh.test']);
+        $plainUser->assignRole($plainRole);
+
+        $this->actingAs($plainUser)->get(route('keuangan.surat-tagihan'))->assertForbidden();
+        $this->actingAs($plainUser)->get(route('keuangan.surat-tagihan.batch.pdf', $batch->id))->assertForbidden();
+        $this->actingAs($plainUser)->get(route('keuangan.surat-tagihan.notice.pdf', $notice->id))->assertForbidden();
+
+        // 2. User yang HANYA punya view-surat-tagihan -> langsung masuk tab Arsip, boleh cetak PDF, tapi DILARANG mutasi!
+        $viewerRole = Role::firstOrCreate(['name' => 'sekretaris-putra', 'guard_name' => 'web']);
+        $viewerRole->syncPermissions([$viewSuratPerm]);
+        $viewerUser = User::factory()->create(['email' => 'viewer.surat@alfithroh.test']);
+        $viewerUser->assignRole($viewerRole);
+
+        $this->actingAs($viewerUser)->get(route('keuangan.surat-tagihan'))->assertOk();
+        $this->actingAs($viewerUser)->get(route('keuangan.surat-tagihan.batch.pdf', $batch->id))->assertOk();
+        $this->actingAs($viewerUser)->get(route('keuangan.surat-tagihan.notice.pdf', $notice->id))->assertOk();
+
+        Livewire::actingAs($viewerUser)
+            ->test(SuratTagihanManager::class)
+            ->assertSet('activeTab', 'archives')
+            ->call('switchTab', 'create')
+            ->assertSet('activeTab', 'archives')
+            ->call('openBatchDetail', $batch->id)
+            ->assertSet('selectedBatchId', $batch->id);
+
+        Livewire::actingAs($viewerUser)->test(SuratTagihanManager::class)->call('generateUpcomingBills')->assertForbidden();
+        Livewire::actingAs($viewerUser)->test(SuratTagihanManager::class)->call('saveBatchArchive')->assertForbidden();
+        Livewire::actingAs($viewerUser)->test(SuratTagihanManager::class)->call('openBatchDetail', $batch->id)->call('openEditBatchModal')->assertForbidden();
+        Livewire::actingAs($viewerUser)->test(SuratTagihanManager::class)->call('openBatchDetail', $batch->id)->call('saveBatchEdits')->assertForbidden();
+        Livewire::actingAs($viewerUser)->test(SuratTagihanManager::class)->call('confirmDeleteBatch', $batch->id)->assertForbidden();
+
+        // 3. User dengan manage-surat-tagihan -> boleh buka tab create & edit/hapus arsip di unitnya
+        $managerRole = Role::firstOrCreate(['name' => 'bendahara-putra', 'guard_name' => 'web']);
+        $managerRole->syncPermissions([$manageSuratPerm]);
+        $managerUser = User::factory()->create(['email' => 'manager.surat@alfithroh.test']);
+        $managerUser->assignRole($managerRole);
+
+        Livewire::actingAs($managerUser)
+            ->test(SuratTagihanManager::class)
+            ->assertSet('activeTab', 'create')
+            ->call('openBatchDetail', $batch->id)
+            ->call('openEditBatchModal')
+            ->assertSet('showEditBatchModal', true)
+            ->set('editTitle', 'Gelombang RBAC Putra Revisi')
+            ->call('saveBatchEdits')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Gelombang RBAC Putra Revisi', $batch->fresh()->title);
     }
 }

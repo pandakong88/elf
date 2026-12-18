@@ -903,6 +903,8 @@ class RolePermissionManager extends Component
                 'view-tagihan-pengurus' => ['label' => 'Melihat Syahriah Pengurus', 'desc' => 'Melihat daftar pengurus wajib syahriah, tagihan bulanan, serta pos syahriah pengurus di settlement (sesuai gender scope).'],
                 'manage-tagihan-pengurus' => ['label' => 'Mengelola & Kasir Syahriah Pengurus', 'desc' => 'Mengurasi data pengurus, mengatur tarif putra/putri, generate tagihan, dan mencatat pembayaran kasir syahriah pengurus.'],
                 'void-tagihan-pengurus' => ['label' => 'Edit & Batalkan (Void) Syahriah Pengurus', 'desc' => 'Mengedit detail pembayaran atau membatalkan (void) transaksi syahriah pengurus yang sudah tercatat agar dapat dikoreksi/dihapus (sesuai gender scope).'],
+                'view-surat-tagihan' => ['label' => 'Lihat & Cetak Surat Tagihan Akhir Tahun', 'desc' => 'Membuka arsip gelombang surat tagihan, memantau progres pelunasan, mencetak PDF F4 (satuan/massal), dan mengirim WA pengingat (sesuai gender scope).'],
+                'manage-surat-tagihan' => ['label' => 'Kelola & Terbitkan Surat Tagihan Akhir Tahun', 'desc' => 'Menyusun gelombang surat baru, menerbitkan tagihan bulan mendatang, mengedit redaksi/kop, dan menghapus arsip surat tagihan (sesuai gender scope).'],
             ],
             'Koperasi & Toko' => [
                 'view-produk' => ['label' => 'Lihat Katalog Admin (Baca Saja)', 'desc' => 'Masuk Manajemen Koperasi khusus tab Katalog & Fan Ilmu tanpa harga modal/edit.'],

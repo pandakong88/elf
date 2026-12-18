@@ -24,12 +24,14 @@
             </div>
 
             <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-950 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 self-start lg:self-center">
-                <button type="button"
-                        wire:click="switchTab('create')"
-                        class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 {{ $activeTab === 'create' ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white' }}">
-                    <span>📝</span>
-                    <span>Buat Gelombang Surat</span>
-                </button>
+                @if($canManageSuratTagihan)
+                    <button type="button"
+                            wire:click="switchTab('create')"
+                            class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 {{ $activeTab === 'create' ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white' }}">
+                        <span>📝</span>
+                        <span>Buat Gelombang Surat</span>
+                    </button>
+                @endif
                 <button type="button"
                         wire:click="switchTab('archives')"
                         class="px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 {{ $activeTab === 'archives' ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white' }}">
@@ -46,7 +48,7 @@
     {{-- ===================================================================== --}}
     {{-- TAB 1: BUAT GELOMBANG SURAT BARU                                      --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'create')
+    @if($activeTab === 'create' && $canManageSuratTagihan)
         <div class="space-y-6">
             {{-- LANGKAH 1: SASARAN, PERIODE, JENIS TAGIHAN & (OPSIONAL) GENERATE --}}
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5">
@@ -603,16 +605,26 @@
                             Setiap gelombang menyimpan snapshot nominal permanen &amp; memantau progres pelunasan secara real-time.
                         </p>
                     </div>
-                    <button type="button" wire:click="switchTab('create')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold self-start sm:self-center">
-                        + Buat Gelombang Baru
-                    </button>
+                    @if($canManageSuratTagihan)
+                        <button type="button" wire:click="switchTab('create')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold self-start sm:self-center">
+                            + Buat Gelombang Baru
+                        </button>
+                    @else
+                        <span class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold self-start sm:self-center">
+                            👁️ Mode Lihat &amp; Cetak
+                        </span>
+                    @endif
                 </div>
 
                 @if($batches->isEmpty())
                     <div class="py-14 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
                         <div class="text-4xl mb-2">🗂️</div>
                         <div class="text-sm font-bold text-slate-700 dark:text-slate-300">Belum ada arsip gelombang surat tagihan.</div>
-                        <p class="text-xs text-slate-500 mt-1">Silakan buat gelombang surat pada tab <strong>Buat Gelombang Surat</strong> untuk mulai mencetak PDF F4.</p>
+                        @if($canManageSuratTagihan)
+                            <p class="text-xs text-slate-500 mt-1">Silakan buat gelombang surat pada tab <strong>Buat Gelombang Surat</strong> untuk mulai mencetak PDF F4.</p>
+                        @else
+                            <p class="text-xs text-slate-500 mt-1">Arsip gelombang surat yang diterbitkan Bendahara akan otomatis muncul di sini untuk dicetak.</p>
+                        @endif
                     </div>
                 @else
                     <div class="grid grid-cols-1 gap-4">
@@ -668,12 +680,14 @@
                                             <span>🖨️</span>
                                             <span>Cetak Semua F4</span>
                                         </a>
-                                        <button type="button"
-                                                wire:click="confirmDeleteBatch('{{ $b->id }}')"
-                                                class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all"
-                                                title="Hapus Arsip Gelombang">
-                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                        </button>
+                                        @if($canManageSuratTagihan)
+                                            <button type="button"
+                                                    wire:click="confirmDeleteBatch('{{ $b->id }}')"
+                                                    class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all"
+                                                    title="Hapus Arsip Gelombang">
+                                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                            </button>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -713,12 +727,14 @@
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
-                            <button type="button"
-                                    wire:click="openEditBatchModal"
-                                    class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5">
-                                <span>✏️</span>
-                                <span>Edit Redaksi</span>
-                            </button>
+                            @if($canManageSuratTagihan)
+                                <button type="button"
+                                        wire:click="openEditBatchModal"
+                                        class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5">
+                                    <span>✏️</span>
+                                    <span>Edit Redaksi</span>
+                                </button>
+                            @endif
                             <a href="{{ $streamPdfUrl }}" target="_blank"
                                class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center gap-1.5">
                                 <span>🖨️</span>
