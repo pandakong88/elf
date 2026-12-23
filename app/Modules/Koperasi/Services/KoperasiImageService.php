@@ -41,7 +41,7 @@ class KoperasiImageService
         if ($rawContents !== false && strtolower(pathinfo((string) $realPath, PATHINFO_EXTENSION)) === 'svg') {
             $safeSvg = self::sanitizeSvg($rawContents);
             $storedPath = $directory . '/' . $safeBase . '.svg';
-            Storage::disk('public')->put($storedPath, $safeSvg);
+            self::storePublicFile($storedPath, $safeSvg);
             $kb = round($originalBytes / 1024, 1);
 
             return [
@@ -58,10 +58,13 @@ class KoperasiImageService
         if ($rawContents === false || !function_exists('imagecreatefromstring')) {
             if ($source instanceof UploadedFile) {
                 $storedPath = $source->store($directory, 'public');
+                if (!$storedPath || !Storage::disk('public')->exists($storedPath)) {
+                    throw new \RuntimeException('Foto gagal disimpan di storage public.');
+                }
             } else {
                 $ext = pathinfo((string) $realPath, PATHINFO_EXTENSION) ?: 'jpg';
                 $storedPath = $directory . '/' . $safeBase . '.' . $ext;
-                Storage::disk('public')->put($storedPath, (string) $rawContents);
+                self::storePublicFile($storedPath, (string) $rawContents);
             }
             $kb = round($originalBytes / 1024, 1);
             return [
@@ -76,10 +79,13 @@ class KoperasiImageService
         if (!$srcImg) {
             if ($source instanceof UploadedFile) {
                 $storedPath = $source->store($directory, 'public');
+                if (!$storedPath || !Storage::disk('public')->exists($storedPath)) {
+                    throw new \RuntimeException('Foto gagal disimpan di storage public.');
+                }
             } else {
                 $ext = pathinfo((string) $realPath, PATHINFO_EXTENSION) ?: 'jpg';
                 $storedPath = $directory . '/' . $safeBase . '.' . $ext;
-                Storage::disk('public')->put($storedPath, $rawContents);
+                self::storePublicFile($storedPath, $rawContents);
             }
             $kb = round($originalBytes / 1024, 1);
             return [
@@ -137,7 +143,7 @@ class KoperasiImageService
         imagedestroy($dstImg);
 
         $storedPath = $directory . '/' . $safeBase . '.' . $ext;
-        Storage::disk('public')->put($storedPath, $compressedBinary);
+        self::storePublicFile($storedPath, $compressedBinary);
 
         $compressedBytes = strlen($compressedBinary);
         $origKb = round($originalBytes / 1024, 1);
@@ -152,6 +158,14 @@ class KoperasiImageService
             'compressed_kb' => $compKb,
             'saved_percent' => $savedPercent,
         ];
+    }
+
+    private static function storePublicFile(string $path, string $contents): void
+    {
+        $disk = Storage::disk('public');
+        if (!$disk->put($path, $contents) || !$disk->exists($path)) {
+            throw new \RuntimeException('Foto gagal disimpan di storage public. Periksa konfigurasi disk dan izin tulis folder storage/app/public.');
+        }
     }
 
     private static function sanitizeSvg(string $contents): string

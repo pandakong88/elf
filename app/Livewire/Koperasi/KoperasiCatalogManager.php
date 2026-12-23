@@ -1473,6 +1473,7 @@ class KoperasiCatalogManager extends Component
 
         $results = [];
         $matchedCount = 0;
+        $failedCount = 0;
 
         try {
             $zip = new ZipArchive();
@@ -1524,17 +1525,35 @@ class KoperasiCatalogManager extends Component
                         default => 'photo_path',
                     };
 
-                    if ($product->{$col} && Storage::disk('public')->exists($product->{$col})) {
-                        Storage::disk('public')->delete($product->{$col});
+                    try {
+                        $comp = KoperasiImageService::compressAndStore(
+                            $extractedPath,
+                            'koperasi/products',
+                            $product->sku . '-' . $slot
+                        );
+
+                        $previousPath = $product->{$col};
+                        $product->update([$col => $comp['path']]);
+
+                        if ($previousPath && $previousPath !== $comp['path'] && Storage::disk('public')->exists($previousPath)) {
+                            Storage::disk('public')->delete($previousPath);
+                        }
+                    } catch (\Throwable) {
+                        $failedCount++;
+                        $results[] = [
+                            'filename'      => $baseName,
+                            'status'        => 'failed',
+                            'sku'           => $product->sku,
+                            'product_name'  => $product->name,
+                            'slot'          => 'Foto ' . $slot,
+                            'original_kb'   => round(filesize($extractedPath) / 1024, 1),
+                            'compressed_kb' => 0,
+                            'saved_percent' => 0,
+                        ];
+                        @unlink($extractedPath);
+                        continue;
                     }
 
-                    $comp = KoperasiImageService::compressAndStore(
-                        $extractedPath,
-                        'koperasi/products',
-                        $product->sku . '-' . $slot
-                    );
-
-                    $product->update([$col => $comp['path']]);
                     $matchedCount++;
 
                     $results[] = [
@@ -1560,7 +1579,9 @@ class KoperasiCatalogManager extends Component
         $this->batchZipFile = null;
         $this->batchPhotoResults = $results;
 
-        if ($matchedCount > 0) {
+        if ($failedCount > 0) {
+            $this->toastError("{$matchedCount} foto terpasang, {$failedCount} gagal disimpan. Periksa izin tulis dan konfigurasi disk public pada server.");
+        } elseif ($matchedCount > 0) {
             $this->toastSuccess("Ekstraksi & Kompresi ZIP selesai! {$matchedCount} foto kitab berhasil dipasang sesuai SKU.");
         } else {
             $this->toastError('Tidak ditemukan file gambar di dalam ZIP yang cocok dengan Kode SKU kitab.');
