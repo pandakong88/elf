@@ -6,6 +6,9 @@
     @php
         $blankRowsCount = isset($extraBlankRows) ? max(0, (int)$extraBlankRows) : 0;
         $mode = $printMode ?? 'blank';
+        $blankRowsPlacement = $blankRowsPlacement ?? 'group';
+        $pageBreakMode = $pageBreakMode ?? ($pageBreakRoom ? 'room' : 'none');
+        $roomHeaderColspan = 4 + count($terms);
     @endphp
     <style>
         @page {
@@ -22,7 +25,7 @@
             background-color: #fff;
         }
         .page-container {
-            {{ $pageBreakRoom ? 'page-break-after: always; break-after: page;' : '' }}
+            {{ $pageBreakMode !== 'none' ? 'page-break-after: always; break-after: page;' : '' }}
         }
         .page-container:last-child {
             page-break-after: avoid;
@@ -204,18 +207,26 @@
     <div class="no-print" style="margin-bottom: 20px; text-align: right; padding: 12px 20px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-family: sans-serif;">
         <div style="max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between;">
             <span style="font-size: 12px; font-weight: bold; color: #475569;">Mode Cetak Kertas Checklist Keuangan (Cicilan)</span>
-            <button onclick="window.print()" style="padding: 8px 20px; font-size: 11px; font-weight: bold; cursor: pointer; background: #10b981; color: #fff; border: 0; border-radius: 6px; box-shadow: 0 2px 4px rgba(16,185,129,0.2); transition: all 0.2s;">🖨️ Cetak / Simpan PDF</button>
+            <div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 2px 6px rgba(15,23,42,.06);">
+                <label style="font: 600 12px Arial,sans-serif; color: #475569; padding-left: 6px;">Orientasi</label>
+                <select aria-label="Orientasi PDF" onchange="const url = new URL(window.location.href); url.searchParams.set('orientation', this.value); window.location.href = url.toString();" style="padding: 8px 28px 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #f8fafc; color: #0f172a; font-weight: 600; cursor: pointer;"><option value="portrait" @selected(request()->query('orientation', 'portrait') === 'portrait')>Portrait</option><option value="landscape" @selected(request()->query('orientation') === 'landscape')>Landscape</option></select>
+                <button onclick="window.location.href='{{ route('print.checklist-pdf', ['type' => 'config', 'id' => $config->id] + request()->query()) }}'" style="padding: 9px 15px; font-size: 11px; font-weight: bold; cursor: pointer; background: #059669; color: #fff; border: 0; border-radius: 7px; box-shadow: 0 2px 4px rgba(5,150,105,.2);">Unduh PDF</button>
+            </div>
         </div>
     </div>
 
-    @if($pageBreakRoom)
+    @if($pageBreakMode !== 'none')
         {{-- Group by dormitory and room name, render separate sheets --}}
         @php
-            $grouped = collect($gridData)->groupBy(fn($item) => $item['dormitory_name'] . '|' . $item['room_name']);
+            $grouped = collect($gridData)->groupBy(function ($item) use ($pageBreakMode) {
+                if ($pageBreakMode === 'dormitory') return ($item['dormitory_name'] ?? 'Tanpa Komplek') . '|__ALL__';
+                if ($pageBreakMode === 'class') return ($item['kelas_name'] ?? 'Tanpa Kelas') . '|__ALL__';
+                return ($item['dormitory_name'] ?? 'Tanpa Komplek') . '|' . ($item['room_name'] ?? 'Tanpa Kamar');
+            });
         @endphp
         @foreach($grouped as $key => $rows)
             @php
-                [$dormName, $roomName] = explode('|', $key);
+                [$dormName, $roomName] = explode('|', $key, 2);
             @endphp
             <div class="page-container" style="{{ !$loop->first ? 'margin-top: 20px;' : '' }}">
                 <div class="header">
@@ -225,8 +236,8 @@
 
                 <div class="meta-container">
                     <div class="meta-item">
-                        <span class="meta-label">Komplek</span>
-                        <span class="meta-value">: {{ $dormName }} (KAMAR: {{ strtoupper($roomName) }})</span>
+                        <span class="meta-label">{{ $pageBreakMode === 'class' ? 'Kelas' : 'Komplek' }}</span>
+                        <span class="meta-value">: {{ $pageBreakMode === 'class' ? $dormName : ($dormName . ($pageBreakMode === 'dormitory' ? ' (SEMUA KAMAR)' : ' (KAMAR: ' . strtoupper($roomName) . ')')) }}</span>
                     </div>
                     <div class="meta-item">
                         <span class="meta-label">Nama Iuran</span>
@@ -255,7 +266,12 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php $currentRoom = null; @endphp
                         @foreach($rows as $i => $row)
+                            @if($pageBreakMode === 'dormitory' && $currentRoom !== ($row['room_name'] ?? 'Tanpa Kamar'))
+                                <tr class="room-header"><td colspan="{{ $roomHeaderColspan }}">KAMAR: {{ strtoupper($row['room_name'] ?? 'Tanpa Kamar') }}</td></tr>
+                                @php $currentRoom = $row['room_name'] ?? 'Tanpa Kamar'; @endphp
+                            @endif
                             @php
                                 $parent = $row['parentBill'];
                                 $total = $parent ? $parent->amount : ($row['expectedAmount'] ?? $config->amount);
@@ -303,7 +319,7 @@
                         @endforeach
 
                         {{-- Extra Blank Rows --}}
-                        @if($blankRowsCount > 0)
+                        @if($blankRowsCount > 0 && ($blankRowsPlacement === 'group' || $loop->last))
                             @for($b = 1; $b <= $blankRowsCount; $b++)
                                 <tr>
                                     <td class="center" style="color: #94a3b8; font-weight: bold;">{{ count($rows) + $b }}</td>
@@ -406,7 +422,7 @@
                             }
                         @endphp
                         @if($currentGroup !== $groupKey)
-                            @if($currentGroup !== null && $blankRowsCount > 0)
+                            @if($currentGroup !== null && $blankRowsCount > 0 && $blankRowsPlacement === 'group')
                                 @for($b = 1; $b <= $blankRowsCount; $b++)
                                     <tr>
                                         <td class="center" style="color: #94a3b8; font-weight: bold;">{{ $counter++ }}</td>

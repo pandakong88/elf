@@ -268,6 +268,14 @@
                         @endif
 
                         <div>
+                            <label class="block text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider mb-1.5">Orientasi PDF</label>
+                            <select wire:model.live="orientation" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                                <option value="portrait">Portrait (Tegak)</option>
+                                <option value="landscape">Landscape (Mendatar)</option>
+                            </select>
+                        </div>
+
+                        <div>
                             <label class="block text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider mb-1.5">
                                 Mode Isi Sel Cetakan
                             </label>
@@ -281,7 +289,7 @@
 
                         <div>
                             <label class="block text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider mb-1.5">
-                                Baris Kosong Cadangan (per Kamar/Kelas)
+                                Jumlah Baris Kosong
                             </label>
                             <select wire:model.live="extraBlankRows"
                                 class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
@@ -292,7 +300,15 @@
                                 <option value="5">+ 5 Baris Kosong</option>
                                 <option value="10">+ 10 Baris Kosong</option>
                             </select>
-                            <span class="text-[9px] text-slate-400 mt-1 block">Baris ekstra di bawah tabel untuk ditulis manual (santri baru/pindahan).</span>
+                            <span class="text-[9px] text-slate-400 mt-1 block">Baris ekstra untuk mencatat santri baru atau pindahan.</span>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider mb-1.5">Lokasi Baris Kosong</label>
+                            <select wire:model.live="blankRowsPlacement" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                                <option value="group">Di setiap {{ $config->target_type === 'kelas' ? 'kelas' : ($pageBreakMode === 'dormitory' ? 'komplek' : 'kamar') }}</option>
+                                <option value="end">Hanya di akhir seluruh dokumen</option>
+                            </select>
                         </div>
 
                         <div>
@@ -306,23 +322,40 @@
                             </select>
                         </div>
                         
-                        @if($config->target_type !== 'kelas')
-                            <div class="flex items-center gap-2 pt-1">
-                                <input type="checkbox" wire:model.live="pageBreakPerRoom" id="pageBreakPerRoom"
-                                    class="rounded border-slate-300 dark:border-slate-700 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer">
-                                <label for="pageBreakPerRoom" class="text-[10px] font-bold text-slate-650 dark:text-slate-350 cursor-pointer select-none">
-                                    Potong Halaman per Kamar (1 Kamar 1 Lembar)
-                                </label>
-                            </div>
-                        @endif
+                        <div>
+                            <label class="block text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider mb-1.5">Pemisah Halaman</label>
+                            <select wire:model.live="pageBreakMode" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                                <option value="none">Lanjut otomatis</option>
+                                @if($config->target_type === 'kelas')
+                                    <option value="class">Mulai halaman baru per kelas</option>
+                                @else
+                                    <option value="dormitory">Mulai halaman baru per komplek</option>
+                                    <option value="room">Mulai halaman baru per kamar</option>
+                                @endif
+                            </select>
+                        </div>
                     </div>
                 </div>
 
                 {{-- Action Buttons --}}
+                @php
+                    $selectedTargetCount = $config->target_type === 'kelas' ? count($selectedKelasIds) : count($selectedDormitoryIds);
+                    $pageBreakSummary = match ($pageBreakMode) {
+                        'dormitory' => 'per komplek',
+                        'room' => 'per kamar',
+                        'class' => 'per kelas',
+                        default => 'lanjut otomatis',
+                    };
+                @endphp
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 px-3 py-2.5 text-[10px] text-slate-600 dark:text-slate-300">
+                    <div class="font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Ringkasan Cetak</div>
+                    <div>{{ $selectedTargetCount }} {{ $config->target_type === 'kelas' ? 'kelas' : 'komplek' }} · {{ strtoupper($paperSize) }} {{ $orientation === 'portrait' ? 'Portrait' : 'Landscape' }}</div>
+                    <div>{{ $printContentMode === 'blank' ? 'Blangko kosong' : 'Rekap histori pembayaran' }} · {{ $extraBlankRows }} baris kosong {{ $blankRowsPlacement === 'end' ? 'di akhir dokumen' : 'per kelompok' }} · halaman baru {{ $pageBreakSummary }}</div>
+                </div>
                 <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                     @if($config->target_type === 'kelas')
                         @if(!empty($selectedKelasIds))
-                            <a href="{{ route('print.checklist-kelas', ['kelas_ids' => implode(',', $selectedKelasIds), 'bill_type' => $config->type, 'semester' => $selectedSemester, 'year' => $selectedYear, 'year_range' => $yearRangeMode, 'blank_rows' => $extraBlankRows, 'print_mode' => $printContentMode, 'paper_size' => $paperSize]) }}"
+                            <a href="{{ route('print.checklist-kelas', ['kelas_ids' => implode(',', $selectedKelasIds), 'bill_type' => $config->type, 'config_id' => $config->id, 'semester' => $selectedSemester, 'year' => $selectedYear, 'year_range' => $yearRangeMode, 'blank_rows' => $extraBlankRows, 'blank_rows_placement' => $blankRowsPlacement, 'print_mode' => $printContentMode, 'paper_size' => $paperSize, 'orientation' => $orientation, 'page_break_mode' => $pageBreakMode]) }}"
                                target="_blank"
                                class="w-full flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10">
                                 <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
@@ -336,7 +369,7 @@
                         @endif
                     @else
                         @if(!empty($selectedDormitoryIds))
-                            <a href="{{ route('print.checklist-config', ['id' => $config->id, 'dormitory_ids' => implode(',', $selectedDormitoryIds), 'month' => $selectedMonth, 'year' => $selectedYear, 'year_range' => $yearRangeMode, 'blank_rows' => $extraBlankRows, 'print_mode' => $printContentMode, 'paper_size' => $paperSize, 'page_break_room' => $pageBreakPerRoom ? 1 : 0]) }}"
+                            <a href="{{ route('print.checklist-config', ['id' => $config->id, 'dormitory_ids' => implode(',', $selectedDormitoryIds), 'month' => $selectedMonth, 'year' => $selectedYear, 'year_range' => $yearRangeMode, 'blank_rows' => $extraBlankRows, 'blank_rows_placement' => $blankRowsPlacement, 'print_mode' => $printContentMode, 'paper_size' => $paperSize, 'orientation' => $orientation, 'page_break_mode' => $pageBreakMode]) }}"
                                target="_blank"
                                class="w-full flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10">
                                 <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
@@ -367,7 +400,7 @@
                         <p class="text-[10px] text-slate-450">Simulasi layout kertas yang akan dicetak (menampilkan 10 data santri pertama).</p>
                     </div>
                     <span class="px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg text-[9px] font-bold">
-                        📄 Pratinjau Kertas A4
+                        📄 {{ strtoupper($paperSize) }} · {{ $orientation === 'portrait' ? 'Portrait' : 'Landscape' }}
                     </span>
                 </div>
 
@@ -378,29 +411,33 @@
                         <p class="text-[10px] text-slate-400 max-w-xs mx-auto mt-1">Pilih {{ $config->target_type === 'kelas' ? 'kelas madrasah' : 'komplek asrama' }} di sebelah kiri untuk memuat pratinjau lembar kertas checklist fisik.</p>
                     </div>
                 @else
-                    @if($pageBreakPerRoom && $config->target_type !== 'kelas')
+                    @if($pageBreakMode !== 'none')
                         {{-- MOCK SEPARATED PAPERS PREVIEW --}}
                         @php
-                            $groupedPreview = collect($preview['gridData'])->groupBy('room_name');
+                            $groupedPreview = match ($pageBreakMode) {
+                                'dormitory' => collect($preview['gridData'])->groupBy('dormitory_name'),
+                                'class' => collect($preview['gridData'])->groupBy('kelas_name'),
+                                default => collect($preview['gridData'])->groupBy(fn ($row) => ($row['dormitory_name'] ?? '') . '|' . ($row['room_name'] ?? 'Tanpa Kamar')),
+                            };
                         @endphp
                         <div class="space-y-6">
                             @foreach($groupedPreview as $roomName => $rows)
                                 <div class="border border-slate-300/80 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-950/40 text-[10px] font-serif shadow-md relative">
                                     <span class="absolute top-4 right-4 text-[8px] font-extrabold text-blue-600 dark:text-blue-400 uppercase tracking-wider bg-blue-500/10 px-2 py-1 rounded-md">
-                                        📄 Halaman Kamar: {{ strtoupper($roomName) }}
+                                        📄 Halaman {{ match ($pageBreakMode) { 'dormitory' => 'Komplek', 'class' => 'Kelas', default => 'Kamar' } }}: {{ strtoupper(str_replace('|', ' — ', (string) $roomName)) }}
                                     </span>
 
                                     {{-- Mock Header --}}
                                     <div class="text-center border-b-2 border-double border-slate-800 pb-2 mb-3.5 leading-tight">
                                         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white m-0">Pondok Pesantren Al-Fithroh</h2>
-                                        <p class="text-[9px] text-slate-500 dark:text-slate-400 m-0 mt-0.5">Buku Pedoman Keuangan Santri — Lembar Checklist Tagihan Komplek</p>
+                                        <p class="text-[9px] text-slate-500 dark:text-slate-400 m-0 mt-0.5">Buku Pedoman Keuangan Santri — Lembar Checklist Tagihan {{ $config->target_type === 'kelas' ? 'Madrasah' : 'Komplek' }}</p>
                                     </div>
 
                                     {{-- Mock Meta Info --}}
                                     <table class="w-full text-left font-bold text-slate-800 dark:text-slate-300 leading-normal mb-3.5">
                                         <tr>
-                                            <td style="width: 15%;">Komplek</td>
-                                            <td style="width: 35%;">: {{ $rows->first()['dormitory_name'] ?? '' }} (KAMAR: {{ strtoupper($roomName) }})</td>
+                                            <td style="width: 15%;">{{ $pageBreakMode === 'class' ? 'Kelas' : 'Komplek' }}</td>
+                                            <td style="width: 35%;">: {{ $pageBreakMode === 'dormitory' || $pageBreakMode === 'class' ? strtoupper($roomName) : str_replace('|', ' / KAMAR: ', strtoupper((string) $roomName)) }}</td>
                                             <td style="width: 15%;">Tipe Tagihan</td>
                                             <td style="width: 35%;">: {{ strtoupper(str_replace('_', ' ', $config->type)) }}</td>
                                         </tr>

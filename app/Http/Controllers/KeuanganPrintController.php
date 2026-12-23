@@ -9,6 +9,8 @@ use App\Modules\Kepengasuhan\Models\Dormitory;
 use App\Modules\Madrasah\Models\MadrasahKelas;
 use App\Modules\Madrasah\Models\MadrasahEnrollment;
 use Illuminate\View\View;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Symfony\Component\HttpFoundation\Response;
 
 use App\Modules\Keuangan\Models\BillingConfiguration;
 use App\Traits\HasGenderScope;
@@ -16,6 +18,51 @@ use App\Traits\HasGenderScope;
 class KeuanganPrintController extends Controller
 {
     use HasGenderScope;
+
+    /** Render the existing checklist data/view as a fixed-size PDF on the server. */
+    public function checklistPdf(Request $request, string $type, ?string $id = null): Response
+    {
+        $view = match ($type) {
+            'komplek' => $this->checklistKomplek($request),
+            'kelas' => $this->checklistKelas($request),
+            'config' => $this->checklistConfig($id ?? abort(404), $request),
+            'pengurus-bulanan' => $this->checklistPengurusBulanan($request),
+            'pengurus-event' => $this->checklistPengurusEvent($request, $id ?? abort(404)),
+            default => abort(404),
+        };
+
+        $paperSize = $request->query('paper_size') === 'f4' ? 'f4' : 'a4';
+        $defaultLandscape = str_contains($view->name(), 'monthly')
+            || str_contains($view->name(), 'pengurus-event');
+        $orientation = in_array($request->query('orientation'), ['landscape', 'portrait'], true)
+            ? $request->query('orientation')
+            : ($defaultLandscape ? 'landscape' : 'portrait');
+        $landscape = $orientation === 'landscape';
+        $dimensions = $paperSize === 'f4'
+            ? ($landscape ? [0, 0, 935.43, 609.45] : [0, 0, 609.45, 935.43])
+            : 'a4';
+        $orientation = $landscape ? 'landscape' : 'portrait';
+
+        $pageSize = $paperSize === 'f4'
+            ? ($landscape ? '330mm 215mm' : '215mm 330mm')
+            : ($landscape ? 'A4 landscape' : 'A4 portrait');
+        $html = str_replace('</head>', '<style>@page { size: ' . $pageSize . '; margin: 10mm 12mm; } .no-print, .toolbar { display: none !important; } table.grid { width: 100%; table-layout: fixed; } table.grid td:nth-child(2) { white-space: normal !important; overflow-wrap: break-word; word-wrap: break-word; } .meta-container { display: block !important; } .meta-item { display: block !important; margin: 2px 0; } .meta-label { display: inline-block; } .signature-container { display: table !important; width: 100%; table-layout: fixed; } .signature-box { display: table-cell !important; width: 33%; }</style></head>', $view->render());
+
+        $tempDir = storage_path('app/dompdf-temp');
+        if (!is_dir($tempDir)) {
+            @mkdir($tempDir, 0775, true);
+        }
+
+        $filename = 'Checklist-' . str_replace('-', '-', $type) . '.pdf';
+
+        return Pdf::loadHTML($html)
+            ->setPaper($dimensions, $orientation)
+            ->setOption('tempDir', $tempDir)
+            ->setOption('isHtml5ParserEnabled', true)
+            ->setOption('isRemoteEnabled', false)
+            ->setOption('defaultFont', 'DejaVu Sans')
+            ->stream($filename);
+    }
 
     public function checklistKomplek(Request $request): View
     {
@@ -144,12 +191,21 @@ class KeuanganPrintController extends Controller
         $semester = (int) $request->query('semester', now()->month <= 6 ? 1 : 2);
         $year     = (int) $request->query('year', now()->year);
         $paperSize = $request->query('paper_size', 'a4');
-        $pageBreakRoom = (bool) $request->query('page_break_room', false);
+        $pageBreakMode = $request->query('page_break_mode', $request->boolean('page_break_room') ? 'room' : 'none');
+        $pageBreakMode = in_array($pageBreakMode, ['none', 'class'], true) ? $pageBreakMode : 'class';
+        $pageBreakRoom = $pageBreakMode === 'class';
+        $blankRowsPlacement = $request->query('blank_rows_placement', 'group') === 'end' ? 'end' : 'group';
 
         $kelasList = MadrasahKelas::whereIn('id', $kelasIds)->get();
         $dormitories = collect();
 
-        $config = BillingConfiguration::where('type', $billType)->first();
+        $configId = $request->query('config_id');
+        $config = $configId
+            ? BillingConfiguration::forSantri()->find($configId)
+            : null;
+        if (!$config) {
+            $config = BillingConfiguration::forSantri()->where('type', $billType)->first();
+        }
         if (!$config) {
             $config = new BillingConfiguration([
                 'type' => $billType,
@@ -239,12 +295,8 @@ class KeuanganPrintController extends Controller
 
             $gridData = $santriList->map(function ($santri) use ($config, $terms, $getExpectedTariff) {
                 $parentBill = Bill::with('payments')->where('person_id', $santri->id)
-                    ->where(function($q) use ($config) {
-                        if ($config->id) {
-                            $q->where('billing_config_id', $config->id);
-                        }
-                        $q->orWhere('bill_type', $config->type);
-                    })
+                    ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                    ->where('status', '!=', 'cancelled')
                     ->whereNull('parent_bill_id')
                     ->first();
 
@@ -311,7 +363,7 @@ class KeuanganPrintController extends Controller
 
             $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
             $printMode = $request->query('print_mode', 'history');
-            return view('print.checklist-config-installment', compact('config', 'dormitories', 'kelasList', 'terms', 'gridData', 'paperSize', 'pageBreakRoom', 'extraBlankRows', 'printMode'));
+            return view('print.checklist-config-installment', compact('config', 'dormitories', 'kelasList', 'terms', 'gridData', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement', 'extraBlankRows', 'printMode'));
         } else {
             $layoutType = $config->interval;
 
@@ -342,12 +394,8 @@ class KeuanganPrintController extends Controller
                     foreach ($periods as $periodKey => $periodLabel) {
                         [$sem, $yr] = explode('-', $periodKey);
                         $bill = Bill::where('person_id', $santri->id)
-                            ->where(function($q) use ($config) {
-                                if ($config->id) {
-                                    $q->where('billing_config_id', $config->id);
-                                }
-                                $q->orWhere('bill_type', $config->type);
-                            })
+                            ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                            ->where('status', '!=', 'cancelled')
                             ->where('period_year', (int)$yr)
                             ->where(function($q) use ($sem) {
                                 if ((int)$sem === 1) {
@@ -379,12 +427,7 @@ class KeuanganPrintController extends Controller
                     $firstPeriodKey = array_key_first($periods);
                     [$firstSem, $firstYr] = explode('-', $firstPeriodKey);
                     $tunggakanLama = Bill::where('person_id', $santri->id)
-                        ->where(function($q) use ($config) {
-                            if ($config->id) {
-                                $q->where('billing_config_id', $config->id);
-                            }
-                            $q->orWhere('bill_type', $config->type);
-                        })
+                        ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
                         ->whereIn('status', ['unpaid', 'partial'])
                         ->where(function($q) use ($firstSem, $firstYr) {
                             $q->where('period_year', '<', (int)$firstYr)
@@ -450,7 +493,7 @@ class KeuanganPrintController extends Controller
 
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
                 $printMode = $request->query('print_mode', 'history');
-                return view('print.checklist-config-semester', compact('config', 'dormitories', 'kelasList', 'periods', 'gridData', 'year', 'paperSize', 'pageBreakRoom', 'extraBlankRows', 'printMode'));
+                return view('print.checklist-config-semester', compact('config', 'dormitories', 'kelasList', 'periods', 'gridData', 'year', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement', 'extraBlankRows', 'printMode'));
             } elseif ($layoutType === 'monthly') {
                 $yearRangeMode = $request->query('year_range', '1_year');
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
@@ -474,12 +517,8 @@ class KeuanganPrintController extends Controller
                     foreach ($months as $periodKey => $periodLabel) {
                         [$m, $y] = explode('-', $periodKey);
                         $bill = Bill::where('person_id', $santri->id)
-                            ->where(function($q) use ($config) {
-                                if ($config->id) {
-                                    $q->where('billing_config_id', $config->id);
-                                }
-                                $q->orWhere('bill_type', $config->type);
-                            })
+                            ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                            ->where('status', '!=', 'cancelled')
                             ->where('period_month', (int)$m)
                             ->where('period_year', (int)$y)
                             ->first();
@@ -487,12 +526,7 @@ class KeuanganPrintController extends Controller
                     }
 
                     $tunggakanLama = Bill::where('person_id', $santri->id)
-                        ->where(function($q) use ($config) {
-                            if ($config->id) {
-                                $q->where('billing_config_id', $config->id);
-                            }
-                            $q->orWhere('bill_type', $config->type);
-                        })
+                        ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
                         ->whereIn('status', ['unpaid', 'partial'])
                         ->where(function($q) use ($year) {
                             $q->where('period_year', '<', $year)
@@ -546,16 +580,12 @@ class KeuanganPrintController extends Controller
 
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
                 $printMode = $request->query('print_mode', 'history');
-                return view('print.checklist-config-monthly', compact('config', 'dormitories', 'kelasList', 'months', 'yearsHeader', 'extraBlankRows', 'printMode', 'gridData', 'year', 'paperSize', 'pageBreakRoom'));
+                return view('print.checklist-config-monthly', compact('config', 'dormitories', 'kelasList', 'months', 'yearsHeader', 'extraBlankRows', 'printMode', 'gridData', 'year', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement'));
             } else {
                 $gridData = $santriList->map(function ($santri) use ($config, $getExpectedTariff) {
                     $bill = Bill::where('person_id', $santri->id)
-                        ->where(function($q) use ($config) {
-                            if ($config->id) {
-                                $q->where('billing_config_id', $config->id);
-                            }
-                            $q->orWhere('bill_type', $config->type);
-                        })
+                        ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                        ->where('status', '!=', 'cancelled')
                         ->first();
 
                     $jenjangLabel = match ($santri->kelas_jenjang) {
@@ -583,7 +613,7 @@ class KeuanganPrintController extends Controller
 
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
                 $printMode = $request->query('print_mode', 'history');
-                return view('print.checklist-config-single', compact('config', 'dormitories', 'kelasList', 'gridData', 'year', 'paperSize', 'pageBreakRoom', 'extraBlankRows', 'printMode'));
+                return view('print.checklist-config-single', compact('config', 'dormitories', 'kelasList', 'gridData', 'year', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement', 'extraBlankRows', 'printMode'));
             }
         }
     }
@@ -591,6 +621,29 @@ class KeuanganPrintController extends Controller
     public function checklistConfig(string $id, Request $request): View
     {
         $config = BillingConfiguration::findOrFail($id);
+
+        // Class based billing must use the class print flow, which supplies the
+        // enrollment and class data expected by its semester/monthly templates.
+        if ($config->target_type === 'kelas') {
+            $kelasIds = $request->query('kelas_ids') ?: $request->query('kelas_id');
+            if (!$kelasIds) {
+                $kelasIds = collect($config->target_filters ?? [])->flatten()->all();
+            }
+            $kelasIds = collect(is_array($kelasIds) ? $kelasIds : [$kelasIds])
+                ->flatten()
+                ->map(fn ($kelasId) => (string) $kelasId)
+                ->all();
+
+            $request->merge([
+                'kelas_ids' => implode(',', array_filter($kelasIds)),
+                'config_id' => $config->id,
+                'bill_type' => $config->type,
+            ]);
+
+            return $this->checklistKelas($request);
+        }
+
+        $kelasList = collect();
         $dormitoryIdStr = $request->query('dormitory_ids') ?: $request->query('dormitory_id');
         $dormitoryIds = [];
         if ($dormitoryIdStr) {
@@ -604,8 +657,11 @@ class KeuanganPrintController extends Controller
 
         $dormitories = Dormitory::whereIn('id', $dormitoryIds)->get();
         
-        $paperSize = $request->query('paper_size', 'a4');
-        $pageBreakRoom = (bool) $request->query('page_break_room', false);
+        $paperSize = $request->query('paper_size', 'a4') === 'f4' ? 'f4' : 'a4';
+        $pageBreakMode = $request->query('page_break_mode', $request->boolean('page_break_room') ? 'room' : 'none');
+        $pageBreakMode = in_array($pageBreakMode, ['none', 'dormitory', 'room'], true) ? $pageBreakMode : 'none';
+        $pageBreakRoom = in_array($pageBreakMode, ['dormitory', 'room'], true);
+        $blankRowsPlacement = $request->query('blank_rows_placement', 'group') === 'end' ? 'end' : 'group';
 
         // Fetch active santri with room assignments in selected dormitories, ordered by dormitory, room, and name
         $query = Person::select('persons.*', 'rooms.name as room_name', 'dormitories.name as dormitory_name', 'rooms.dormitory_id')
@@ -680,12 +736,8 @@ class KeuanganPrintController extends Controller
 
             $gridData = $santriList->map(function ($santri) use ($config, $terms, $getExpectedTariff) {
                 $parentBill = Bill::with('payments')->where('person_id', $santri->id)
-                    ->where(function($q) use ($config) {
-                        if ($config->id) {
-                            $q->where('billing_config_id', $config->id);
-                        }
-                        $q->orWhere('bill_type', $config->type);
-                    })
+                    ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                    ->where('status', '!=', 'cancelled')
                     ->whereNull('parent_bill_id')
                     ->first();
 
@@ -743,7 +795,7 @@ class KeuanganPrintController extends Controller
 
             $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
             $printMode = $request->query('print_mode', 'history');
-            return view('print.checklist-config-installment', compact('config', 'dormitories', 'terms', 'gridData', 'paperSize', 'pageBreakRoom', 'extraBlankRows', 'printMode'));
+            return view('print.checklist-config-installment', compact('config', 'dormitories', 'terms', 'gridData', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement', 'extraBlankRows', 'printMode'));
         } else {
             $layoutType = $config->interval;
 
@@ -777,12 +829,8 @@ class KeuanganPrintController extends Controller
                     foreach ($periods as $periodKey => $periodLabel) {
                         [$sem, $yr] = explode('-', $periodKey);
                         $bill = Bill::where('person_id', $santri->id)
-                            ->where(function($q) use ($config) {
-                                if ($config->id) {
-                                    $q->where('billing_config_id', $config->id);
-                                }
-                                $q->orWhere('bill_type', $config->type);
-                            })
+                            ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                            ->where('status', '!=', 'cancelled')
                             ->where('period_year', (int)$yr)
                             ->where(function($q) use ($sem) {
                                 if ((int)$sem === 1) {
@@ -815,12 +863,7 @@ class KeuanganPrintController extends Controller
                     $firstPeriodKey = array_key_first($periods);
                     [$firstSem, $firstYr] = explode('-', $firstPeriodKey);
                     $tunggakanLama = Bill::where('person_id', $santri->id)
-                        ->where(function($q) use ($config) {
-                            if ($config->id) {
-                                $q->where('billing_config_id', $config->id);
-                            }
-                            $q->orWhere('bill_type', $config->type);
-                        })
+                        ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
                         ->whereIn('status', ['unpaid', 'partial'])
                         ->where(function($q) use ($firstSem, $firstYr) {
                             $q->where('period_year', '<', (int)$firstYr)
@@ -878,7 +921,7 @@ class KeuanganPrintController extends Controller
 
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
                 $printMode = $request->query('print_mode', 'history');
-                return view('print.checklist-config-semester', compact('config', 'dormitories', 'periods', 'gridData', 'year', 'paperSize', 'pageBreakRoom', 'extraBlankRows', 'printMode'));
+                return view('print.checklist-config-semester', compact('config', 'dormitories', 'kelasList', 'periods', 'gridData', 'year', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement', 'extraBlankRows', 'printMode'));
             } elseif ($layoutType === 'monthly') {
                 // Monthly/regular grid layout: 12 or 24 months for the selected calendar year
                 $year = (int) $request->query('year', now()->year);
@@ -904,12 +947,8 @@ class KeuanganPrintController extends Controller
                     foreach ($months as $periodKey => $periodLabel) {
                         [$m, $y] = explode('-', $periodKey);
                         $bill = Bill::where('person_id', $santri->id)
-                            ->where(function($q) use ($config) {
-                                if ($config->id) {
-                                    $q->where('billing_config_id', $config->id);
-                                }
-                                $q->orWhere('bill_type', $config->type);
-                            })
+                            ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                            ->where('status', '!=', 'cancelled')
                             ->where('period_month', (int)$m)
                             ->where('period_year', (int)$y)
                             ->first();
@@ -918,12 +957,7 @@ class KeuanganPrintController extends Controller
 
                     // Accumulated unpaid bills of this config type before January of the selected year
                     $tunggakanLama = Bill::where('person_id', $santri->id)
-                        ->where(function($q) use ($config) {
-                            if ($config->id) {
-                                $q->where('billing_config_id', $config->id);
-                            }
-                            $q->orWhere('bill_type', $config->type);
-                        })
+                        ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
                         ->whereIn('status', ['unpaid', 'partial'])
                         ->where(function($q) use ($year) {
                             $q->where('period_year', '<', $year)
@@ -969,18 +1003,14 @@ class KeuanganPrintController extends Controller
 
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
                 $printMode = $request->query('print_mode', 'history');
-                return view('print.checklist-config-monthly', compact('config', 'dormitories', 'months', 'yearsHeader', 'extraBlankRows', 'printMode', 'gridData', 'year', 'paperSize', 'pageBreakRoom'));
+                return view('print.checklist-config-monthly', compact('config', 'dormitories', 'months', 'yearsHeader', 'extraBlankRows', 'printMode', 'gridData', 'year', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement'));
             } else {
                 // Yearly / once / insidental (single column checklist)
                 $year = (int) $request->query('year', now()->year);
                 $gridData = $santriList->map(function ($santri) use ($config, $getExpectedTariff) {
                     $bill = Bill::where('person_id', $santri->id)
-                        ->where(function($q) use ($config) {
-                            if ($config->id) {
-                                $q->where('billing_config_id', $config->id);
-                            }
-                            $q->orWhere('bill_type', $config->type);
-                        })
+                        ->where(fn($q) => $this->applyStrictConfigScope($q, $config))
+                        ->where('status', '!=', 'cancelled')
                         ->first();
 
                     $tariffInfo = $getExpectedTariff($santri->id);
@@ -999,9 +1029,27 @@ class KeuanganPrintController extends Controller
 
                 $extraBlankRows = max(0, (int) $request->query('blank_rows', 0));
                 $printMode = $request->query('print_mode', 'history');
-                return view('print.checklist-config-single', compact('config', 'dormitories', 'gridData', 'year', 'paperSize', 'pageBreakRoom', 'extraBlankRows', 'printMode'));
+                return view('print.checklist-config-single', compact('config', 'dormitories', 'gridData', 'year', 'paperSize', 'pageBreakMode', 'pageBreakRoom', 'blankRowsPlacement', 'extraBlankRows', 'printMode'));
             }
         }
+    }
+
+    /**
+     * Scope query tagihan secara ketat ke billing_config_id tertentu.
+     * Hanya fallback ke bill_type jika billing_config_id IS NULL (data legacy),
+     * agar konfigurasi salinan/sejenis (mis. beberapa event_iuran) tidak pernah tertukar.
+     */
+    protected function applyStrictConfigScope($query, BillingConfiguration $config)
+    {
+        if ($config->id) {
+            return $query->where('billing_config_id', $config->id)
+                ->orWhere(function ($legacy) use ($config) {
+                    $legacy->whereNull('billing_config_id')
+                           ->where('bill_type', $config->type);
+                });
+        }
+
+        return $query->where('bill_type', $config->type);
     }
 
     protected function authorizePengurusPrint(): void

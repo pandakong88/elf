@@ -508,8 +508,18 @@ class LembarSetoranKolektif extends Component
 
     public function getConfigProperty()
     {
+        if ($this->activeConfigId) {
+            $config = BillingConfiguration::forSantri()
+                ->where('id', $this->activeConfigId)
+                ->first();
+            if ($config) {
+                return $config;
+            }
+        }
+
         if (!$this->activeBillType) return null;
-        return BillingConfiguration::where('type', $this->activeBillType)
+        return BillingConfiguration::forSantri()
+            ->where('type', $this->activeBillType)
             ->where('is_active', true)
             ->first();
     }
@@ -532,6 +542,7 @@ class LembarSetoranKolektif extends Component
             return route('print.checklist-kelas', [
                 'kelas_id' => $this->activeTargetId,
                 'bill_type' => $this->activeBillType,
+                'config_id' => $this->activeConfigId ?: $this->config?->id,
                 'year' => $this->year
             ]);
         }
@@ -729,8 +740,10 @@ class LembarSetoranKolektif extends Component
     {
         $sheets = collect();
  
-        // Fetch filtered active billing configurations directly from DB with Manager Role Scoping
-        $query = BillingConfiguration::where('is_active', true)
+        // Fetch filtered active SANTRI billing configurations directly from DB with Manager Role Scoping
+        // (Eksklusi konfigurasi syahriah/event pengurus agar tidak bocor ke lembar komplek santri)
+        $query = BillingConfiguration::forSantri()
+            ->where('is_active', true)
             ->when($this->filterConfigId !== 'all', fn($q) => $q->where('id', $this->filterConfigId));
 
         $query = $this->applyManagerRoleScope($query);
@@ -881,7 +894,8 @@ class LembarSetoranKolektif extends Component
                 [$m, $y] = explode('-', $periodKey);
                 
                 $billQuery = Bill::where('person_id', $santri->id)
-                    ->where('period_year', (int)$y);
+                    ->where('period_year', (int)$y)
+                    ->where('status', '!=', 'cancelled');
                 $billQuery = $this->applyConfigOrTypeScope($billQuery, $configId);
                 
                 if (in_array($interval, ['semester', '2x_yearly'])) {
@@ -1143,7 +1157,7 @@ class LembarSetoranKolektif extends Component
         $gridData   = $this->getGridData();
         $periods    = $this->getRelevantPeriods();
         
-        $configsQuery = BillingConfiguration::where('is_active', true);
+        $configsQuery = BillingConfiguration::forSantri()->where('is_active', true);
         $configsQuery = $this->applyManagerRoleScope($configsQuery);
         $activeConfigs = $configsQuery->orderBy('label')->get();
 

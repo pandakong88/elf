@@ -310,7 +310,7 @@ class BillingExceptionCreate extends Component
         // Filter billing configurations based on user permissions
         $user = auth()->user();
         $isCentral = $user && ($user->hasRole('super-admin') || $user->hasRole('manajemen') || $user->hasRole('bendahara-pondok') || $user->hasRole('bendahara-pusat'));
-        $activeConfigs = BillingConfiguration::where('is_active', true)->get();
+        $activeConfigs = BillingConfiguration::forSantri()->where('is_active', true)->get();
 
         if (!$isCentral && $user) {
             $userRoles = $user->roles->pluck('name')->toArray();

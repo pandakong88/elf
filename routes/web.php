@@ -163,4 +163,5 @@ Route::middleware('auth')->group(function () {
     Route::get('/print/checklist-config/{id}', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistConfig'])->name('print.checklist-config');
     Route::get('/print/checklist-pengurus-bulanan', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistPengurusBulanan'])->name('print.checklist-pengurus-bulanan');
     Route::get('/print/checklist-pengurus-event/{configId}', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistPengurusEvent'])->name('print.checklist-pengurus-event');
+    Route::get('/print/pdf/{type}/{id?}', [\App\Http\Controllers\KeuanganPrintController::class, 'checklistPdf'])->name('print.checklist-pdf');
 });

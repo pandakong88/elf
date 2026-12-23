@@ -22,7 +22,9 @@ class BillingConfigurationPrintSetup extends Component
     public int $selectedYear;
     public int $selectedSemester = 1;
     public string $paperSize = 'a4';
-    public bool $pageBreakPerRoom = false;
+    public string $orientation = 'portrait';
+    public string $pageBreakMode = 'none'; // none | dormitory | room | class
+    public string $blankRowsPlacement = 'group'; // group | end
     public string $yearRangeMode = '1_year'; // '1_year' (12 Bulan) atau '2_years' (24 Bulan)
     public int $extraBlankRows = 3;          // 0, 1, 2, 3, 5, 10 baris kosong cadangan
     public string $printContentMode = 'history'; // 'history' (Rekap Histori Terbayar) atau 'blank' (Blangko Penagihan)
@@ -35,6 +37,8 @@ class BillingConfigurationPrintSetup extends Component
         $this->selectedMonth = (int) now()->format('m');
         $this->selectedYear = (int) now()->format('Y');
         $this->selectedSemester = now()->month <= 6 ? 1 : 2;
+        $this->orientation = $config->interval === 'monthly' ? 'landscape' : 'portrait';
+        $this->pageBreakMode = 'none';
 
         if ($config->target_type === 'kelas') {
             $classesQuery = MadrasahKelas::where('is_active', true);
@@ -100,6 +104,28 @@ class BillingConfigurationPrintSetup extends Component
         $this->selectedDormitoryIds = [];
     }
 
+    public function updatedPageBreakMode(string $value): void
+    {
+        $allowed = ['none', 'dormitory', 'room', 'class'];
+        if (!in_array($value, $allowed, true)) {
+            $this->pageBreakMode = 'none';
+        }
+    }
+
+    public function updatedOrientation(string $value): void
+    {
+        if (!in_array($value, ['portrait', 'landscape'], true)) {
+            $this->orientation = 'portrait';
+        }
+    }
+
+    public function updatedBlankRowsPlacement(string $value): void
+    {
+        if (!in_array($value, ['group', 'end'], true)) {
+            $this->blankRowsPlacement = 'group';
+        }
+    }
+
     public function getPreviewDataProperty(): array
     {
         $config = BillingConfiguration::findOrFail($this->configId);
@@ -111,19 +137,21 @@ class BillingConfigurationPrintSetup extends Component
                 return [];
             }
 
-            $santriIds = MadrasahEnrollment::whereIn('kelas_id', $this->selectedKelasIds)
-                ->where('is_active', true)
-                ->pluck('person_id');
-
-            if ($santriIds->isEmpty()) {
-                return [];
-            }
-
-            $santriList = Person::whereIn('id', $santriIds)
-                ->when($this->genderScope(), fn($q, $g) => $q->where('gender', $g))
-                ->orderBy('name')
+            $santriList = Person::query()
+                ->select('persons.*', 'madrasah_kelas.name as kelas_name')
+                ->join('madrasah_enrollments', 'madrasah_enrollments.person_id', '=', 'persons.id')
+                ->join('madrasah_kelas', 'madrasah_kelas.id', '=', 'madrasah_enrollments.kelas_id')
+                ->whereIn('madrasah_enrollments.kelas_id', $this->selectedKelasIds)
+                ->where('madrasah_enrollments.is_active', true)
+                ->when($this->genderScope(), fn($q, $g) => $q->where('persons.gender', $g))
+                ->orderBy('madrasah_kelas.name')
+                ->orderBy('persons.name')
                 ->limit(10)
                 ->get();
+
+            if ($santriList->isEmpty()) {
+                return [];
+            }
         } else {
             if (empty($this->selectedDormitoryIds)) {
                 return [];
@@ -220,6 +248,7 @@ class BillingConfigurationPrintSetup extends Component
 
                 return [
                     'person' => $santri,
+                    'kelas_name' => $santri->kelas_name ?? null,
                     'room_name' => $santri->room_name ?? null,
                     'dormitory_name' => $santri->dormitory_name ?? null,
                     'bills' => $bills,
@@ -256,6 +285,7 @@ class BillingConfigurationPrintSetup extends Component
 
                 return [
                     'person' => $santri,
+                    'kelas_name' => $santri->kelas_name ?? null,
                     'room_name' => $santri->room_name ?? null,
                     'dormitory_name' => $santri->dormitory_name ?? null,
                     'bills' => $bills,
@@ -293,6 +323,7 @@ class BillingConfigurationPrintSetup extends Component
 
                 return [
                     'person' => $santri,
+                    'kelas_name' => $santri->kelas_name ?? null,
                     'room_name' => $santri->room_name ?? null,
                     'dormitory_name' => $santri->dormitory_name ?? null,
                     'bills' => $bills,
@@ -330,6 +361,7 @@ class BillingConfigurationPrintSetup extends Component
 
                 return [
                     'person' => $santri,
+                    'kelas_name' => $santri->kelas_name ?? null,
                     'room_name' => $santri->room_name ?? null,
                     'dormitory_name' => $santri->dormitory_name ?? null,
                     'bills' => $bills,
@@ -377,6 +409,7 @@ class BillingConfigurationPrintSetup extends Component
 
                 return [
                     'person' => $santri,
+                    'kelas_name' => $santri->kelas_name ?? null,
                     'room_name' => $santri->room_name ?? null,
                     'dormitory_name' => $santri->dormitory_name ?? null,
                     'bills' => $bills,
@@ -401,6 +434,7 @@ class BillingConfigurationPrintSetup extends Component
 
                 return [
                     'person' => $santri,
+                    'kelas_name' => $santri->kelas_name ?? null,
                     'room_name' => $santri->room_name ?? null,
                     'dormitory_name' => $santri->dormitory_name ?? null,
                     'bills' => [$bill],
