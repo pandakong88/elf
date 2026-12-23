@@ -208,7 +208,6 @@ class BillingManager extends Component
     public array   $previousSelectedBillIds = [];
     public bool    $cashierFifoEnabled      = true;
     public ?string $cashierFifoNotice       = null;
-    public string  $cashierFifoBudget       = '';
     public ?int    $cashierOriginYear       = null;
 
     // Kasir: Modal Bukti Bayar / Kuitansi Kasir
@@ -2237,7 +2236,6 @@ class BillingManager extends Component
         $this->payAmount        = 0.00;
         $this->searchQuery      = '';
         $this->cashierFifoNotice = null;
-        $this->cashierFifoBudget = '';
         $this->cashierOriginYear = null;
 
         // Track recently selected santri (max 5, no duplicates)
@@ -2303,7 +2301,6 @@ class BillingManager extends Component
             $this->selectedBillIds = [];
             $this->previousSelectedBillIds = [];
             $this->payAmount = 0.00;
-            $this->cashierFifoBudget = '';
             return;
         }
 
@@ -2337,15 +2334,15 @@ class BillingManager extends Component
     }
 
     /**
-     * Alokasi otomatis FIFO berdasarkan nominal uang yang diserahkan santri/wali.
+     * Memilih tagihan FIFO berdasarkan nominal uang yang diterima kasir.
      */
-    public function applyCashierFifoBudget(): void
+    public function allocateCashierPaymentByFifo(): void
     {
         if (!$this->selectedSantriId) {
             return;
         }
 
-        $budget = (float) preg_replace('/[^0-9]/', '', (string) $this->cashierFifoBudget);
+        $budget = max(0.0, (float) round((float) $this->payAmount));
         if ($budget <= 0) {
             $this->toastWarning('Masukkan nominal uang terlebih dahulu (misal: 150000).');
             return;
