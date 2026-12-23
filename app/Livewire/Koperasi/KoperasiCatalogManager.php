@@ -1477,7 +1477,7 @@ class KoperasiCatalogManager extends Component
         try {
             $zip = new ZipArchive();
             if ($zip->open($this->batchZipFile->getRealPath()) === true) {
-                $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+                $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'];
 
                 for ($i = 0; $i < $zip->numFiles; $i++) {
                     $entryName = $zip->getNameIndex($i);

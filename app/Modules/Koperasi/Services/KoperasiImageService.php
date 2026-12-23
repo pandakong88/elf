@@ -36,6 +36,24 @@ class KoperasiImageService
 
         $directory = trim($directory, '/');
 
+        // SVG catalog covers are stored as static vector images after stripping
+        // active content and external references.
+        if ($rawContents !== false && strtolower(pathinfo((string) $realPath, PATHINFO_EXTENSION)) === 'svg') {
+            $safeSvg = self::sanitizeSvg($rawContents);
+            $storedPath = $directory . '/' . $safeBase . '.svg';
+            Storage::disk('public')->put($storedPath, $safeSvg);
+            $kb = round($originalBytes / 1024, 1);
+
+            return [
+                'path'          => $storedPath,
+                'original_kb'   => $kb,
+                'compressed_kb' => round(strlen($safeSvg) / 1024, 1),
+                'saved_percent' => $originalBytes > 0
+                    ? max(0, (int) round((1 - (strlen($safeSvg) / $originalBytes)) * 100))
+                    : 0,
+            ];
+        }
+
         // Fallback jika GD tidak bisa membaca gambar
         if ($rawContents === false || !function_exists('imagecreatefromstring')) {
             if ($source instanceof UploadedFile) {
@@ -134,6 +152,65 @@ class KoperasiImageService
             'compressed_kb' => $compKb,
             'saved_percent' => $savedPercent,
         ];
+    }
+
+    private static function sanitizeSvg(string $contents): string
+    {
+        if (strlen($contents) > 2 * 1024 * 1024 || preg_match('/<!DOCTYPE|<!ENTITY/i', $contents)) {
+            throw new \InvalidArgumentException('File SVG tidak valid atau ukurannya terlalu besar.');
+        }
+
+        if (!class_exists(\DOMDocument::class)) {
+            throw new \RuntimeException('Ekstensi DOM PHP diperlukan untuk memproses SVG.');
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $document = new \DOMDocument();
+            $document->resolveExternals = false;
+            $document->substituteEntities = false;
+
+            if (!$document->loadXML($contents, LIBXML_NONET | LIBXML_NOBLANKS)) {
+                throw new \InvalidArgumentException('Isi SVG tidak dapat dibaca.');
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+
+        $root = $document->documentElement;
+        if (!$root || strtolower($root->localName) !== 'svg' || $root->namespaceURI !== 'http://www.w3.org/2000/svg') {
+            throw new \InvalidArgumentException('File harus berupa SVG.');
+        }
+
+        $allowedElements = ['svg', 'g', 'rect', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'stop'];
+        $allowedAttributes = ['xmlns', 'viewbox', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'stroke', 'stroke-width', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline', 'transform', 'offset', 'stop-color', 'stop-opacity', 'gradientunits', 'id'];
+
+        $sanitizeNode = function (\DOMNode $node) use (&$sanitizeNode, $allowedElements, $allowedAttributes): void {
+            foreach (iterator_to_array($node->childNodes) as $child) {
+                if ($child instanceof \DOMElement) {
+                    if (!in_array(strtolower($child->localName), $allowedElements, true)) {
+                        $node->removeChild($child);
+                        continue;
+                    }
+
+                    foreach (iterator_to_array($child->attributes) as $attribute) {
+                        $name = strtolower($attribute->nodeName);
+                        if (!in_array($name, $allowedAttributes, true) || str_contains(strtolower($attribute->value), 'url(')) {
+                            $child->removeAttributeNode($attribute);
+                        }
+                    }
+
+                    $sanitizeNode($child);
+                } elseif (!$child instanceof \DOMText) {
+                    $node->removeChild($child);
+                }
+            }
+        };
+
+        $sanitizeNode($root);
+
+        return $document->saveXML($root) ?: throw new \InvalidArgumentException('SVG gagal dibersihkan.');
     }
 
     /**
