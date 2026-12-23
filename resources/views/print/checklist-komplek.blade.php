@@ -71,7 +71,11 @@
 </head>
 <body>
     <div class="no-print" style="margin-bottom: 20px; text-align: right;">
-        <button onclick="window.print()" style="padding: 6px 12px; font-weight: bold; cursor: pointer; background: #10b981; color: #fff; border: 0; border-radius: 6px;">Cetak Halaman (Print)</button>
+        <div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 2px 6px rgba(15,23,42,.06);">
+            <label style="font: 600 12px Arial,sans-serif; color: #475569; padding-left: 6px;">Orientasi</label>
+            <select aria-label="Orientasi PDF" onchange="const url = new URL(window.location.href); url.searchParams.set('orientation', this.value); window.location.href = url.toString();" style="padding: 8px 28px 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #f8fafc; color: #0f172a; font-weight: 600; cursor: pointer;"><option value="portrait" @selected(request()->query('orientation', 'portrait') === 'portrait')>Portrait</option><option value="landscape" @selected(request()->query('orientation') === 'landscape')>Landscape</option></select>
+            <button onclick="window.location.href='{{ route('print.checklist-pdf', ['type' => 'komplek'] + request()->query()) }}'" style="padding: 9px 15px; font-weight: bold; cursor: pointer; background: #059669; color: #fff; border: 0; border-radius: 7px; box-shadow: 0 2px 4px rgba(5,150,105,.2);">Unduh PDF</button>
+        </div>
     </div>
 
     <div class="header">

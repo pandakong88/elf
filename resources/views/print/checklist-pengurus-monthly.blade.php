@@ -265,7 +265,11 @@
                 <option value="5" @selected($extraBlankRows === 5)>+5 Baris Cadangan</option>
                 <option value="10" @selected($extraBlankRows === 10)>+10 Baris Cadangan</option>
             </select>
-            <button type="button" onclick="window.print()" class="btn-print">🖨️ Cetak / PDF</button>
+            <div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 2px 6px rgba(15,23,42,.06);">
+                <label style="font: 600 12px Arial,sans-serif; color: #475569; padding-left: 6px;">Orientasi</label>
+                <select name="orientation" aria-label="Orientasi PDF" onchange="this.form.submit()" style="padding: 8px 28px 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #f8fafc; color: #0f172a; font-weight: 600; cursor: pointer;"><option value="portrait" @selected(request()->query('orientation') === 'portrait')>Portrait</option><option value="landscape" @selected(request()->query('orientation', 'landscape') === 'landscape')>Landscape</option></select>
+                <button type="button" onclick="window.location.href='{{ route('print.checklist-pdf', ['type' => 'pengurus-bulanan'] + request()->query()) }}'" class="btn-print">Unduh PDF</button>
+            </div>
         </div>
     </form>
 
