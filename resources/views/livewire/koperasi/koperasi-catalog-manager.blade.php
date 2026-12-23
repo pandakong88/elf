@@ -1832,6 +1832,10 @@
                                                     <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 font-bold text-[10px]">
                                                         ✅ TERPASANG
                                                     </span>
+                                                @elseif($res['status'] === 'failed')
+                                                    <span class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-500 font-bold text-[10px]">
+                                                        GAGAL DISIMPAN
+                                                    </span>
                                                 @else
                                                     <span class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-500 font-bold text-[10px]">
                                                         ❌ TIDAK COCOK
@@ -1841,6 +1845,8 @@
                                             <td class="py-2 px-3">
                                                 @if($res['status'] === 'matched')
                                                     <strong class="font-mono text-emerald-600">{{ $res['sku'] }}</strong> — {{ $res['product_name'] }}
+                                                @elseif($res['status'] === 'failed')
+                                                    <strong class="font-mono text-rose-500">{{ $res['sku'] }}</strong> — {{ $res['product_name'] }}
                                                 @else
                                                     <span class="text-slate-400">{{ $res['product_name'] }}</span>
                                                 @endif
