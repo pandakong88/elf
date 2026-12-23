@@ -28,6 +28,8 @@ Route::get('/portal-wali/payment/return', \App\Livewire\WaliPortal\StatusPembaya
 
 // Public Katalog Kitab Koperasi (Bisa dilihat publik, Checkout resmi khusus akun login)
 Route::get('/katalog-kitab', \App\Livewire\Koperasi\PublicKoperasiCatalog::class)->name('koperasi.public-catalog');
+Route::get('/koperasi/photo', [\App\Http\Controllers\KoperasiProductPhotoController::class, 'show'])
+    ->name('koperasi.product-photo');
 
 // ─── Payment Gateway Webhooks ────────────────────────────────────────────────
 // Webhook callback dari DOKU — publik, tanpa auth, tanpa CSRF

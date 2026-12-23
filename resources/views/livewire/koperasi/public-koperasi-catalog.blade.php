@@ -295,7 +295,7 @@
                                 <div wire:click="openDetailModal('{{ $kitab->id }}')"
                                     class="relative aspect-[4/5] bg-slate-100 dark:bg-slate-800/60 flex items-center justify-center overflow-hidden cursor-pointer border-b border-slate-100 dark:border-slate-800/80">
                                     @if($photoCount > 0)
-                                        <img src="{{ asset('storage/' . $photos[0]) }}" alt="{{ $kitab->name }}"
+                                        <img src="{{ route('koperasi.product-photo', ['path' => $photos[0]]) }}" alt="{{ $kitab->name }}"
                                             class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                                     @else
                                         {{-- Architectural Classic Book Cover Placeholder (No Emojis) --}}
@@ -460,7 +460,7 @@
                                 <div wire:click="openDetailModal('{{ $kitab->id }}')"
                                     class="w-14 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex-shrink-0 flex items-center justify-center cursor-pointer">
                                     @if($photoCount > 0)
-                                        <img src="{{ asset('storage/' . $photos[0]) }}" alt="{{ $kitab->name }}" class="w-full h-full object-cover">
+                                        <img src="{{ route('koperasi.product-photo', ['path' => $photos[0]]) }}" alt="{{ $kitab->name }}" class="w-full h-full object-cover">
                                     @else
                                         <svg class="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
@@ -1139,7 +1139,7 @@
                         <div class="sm:col-span-5 space-y-2.5">
                             <div class="relative h-60 sm:h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center overflow-hidden select-none">
                                 @if($totalSlidePhotos > 0)
-                                    <img src="{{ asset('storage/' . ($detailPhotos[$detailPhotoIndex] ?? $detailPhotos[0])) }}"
+                                    <img src="{{ route('koperasi.product-photo', ['path' => $detailPhotos[$detailPhotoIndex] ?? $detailPhotos[0]]) }}"
                                         alt="{{ $detailProduct->name }}"
                                         class="max-h-full max-w-full object-contain p-2 transition-all duration-200">
 
@@ -1182,7 +1182,7 @@
                                     @foreach($detailPhotos as $idx => $pPath)
                                         <button type="button" wire:click="$set('detailPhotoIndex', {{ $idx }})"
                                             class="w-12 h-14 sm:w-13 sm:h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer flex-shrink-0 {{ $detailPhotoIndex === $idx ? 'border-emerald-500 ring-2 ring-emerald-500/20 scale-105' : 'border-slate-200 dark:border-slate-700 opacity-60 hover:opacity-100' }}">
-                                            <img src="{{ asset('storage/' . $pPath) }}" class="w-full h-full object-cover">
+                                            <img src="{{ route('koperasi.product-photo', ['path' => $pPath]) }}" class="w-full h-full object-cover">
                                         </button>
                                     @endforeach
                                 </div>
@@ -1387,7 +1387,7 @@
                                     {{-- Book Cover Thumbnail --}}
                                     <div class="w-14 h-20 rounded-xl bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex-shrink-0 flex items-center justify-center">
                                         @if(!empty($cpPhotos))
-                                            <img src="{{ asset('storage/' . $cpPhotos[0]) }}" alt="{{ $cp->name }}" class="w-full h-full object-cover">
+                                            <img src="{{ route('koperasi.product-photo', ['path' => $cpPhotos[0]]) }}" alt="{{ $cp->name }}" class="w-full h-full object-cover">
                                         @else
                                             <svg class="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>

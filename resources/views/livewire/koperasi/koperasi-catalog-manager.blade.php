@@ -334,7 +334,7 @@
                                 @if($photoCount > 0)
                                     <button type="button" wire:click="openGalleryModal('{{ $kitab->id }}', 0)"
                                         class="relative w-16 h-22 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 flex-shrink-0 shadow-xs cursor-pointer">
-                                        <img src="{{ asset('storage/' . $photos[0]) }}" alt="{{ $kitab->name }}" class="w-full h-full object-cover">
+                                        <img src="{{ route('koperasi.product-photo', ['path' => $photos[0]]) }}" alt="{{ $kitab->name }}" class="w-full h-full object-cover">
                                         @if($photoCount > 1)
                                             <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/85 text-white text-[9px] font-extrabold">
                                                 {{ $photoCount }}📷
@@ -466,7 +466,7 @@
                                                 <button type="button" wire:click="openGalleryModal('{{ $kitab->id }}', 0)"
                                                     class="relative group w-12 h-16 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex-shrink-0 shadow-2xs cursor-pointer"
                                                     title="Klik untuk melihat {{ $photoCount }} foto kitab">
-                                                    <img src="{{ asset('storage/' . $photos[0]) }}" alt="{{ $kitab->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform">
+                                                    <img src="{{ route('koperasi.product-photo', ['path' => $photos[0]]) }}" alt="{{ $kitab->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform">
                                                     @if($photoCount > 1)
                                                         <span class="absolute bottom-0.5 right-0.5 px-1.5 py-0.2 rounded bg-slate-950/80 text-white text-[9px] font-extrabold">
                                                             {{ $photoCount }}📷
@@ -623,7 +623,7 @@
                             <div>
                                 <div class="relative h-36 sm:h-48 bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
                                     @if($photoCount > 0)
-                                        <img src="{{ asset('storage/' . $photos[0]) }}" alt="{{ $kitab->name }}"
+                                        <img src="{{ route('koperasi.product-photo', ['path' => $photos[0]]) }}" alt="{{ $kitab->name }}"
                                             wire:click="openGalleryModal('{{ $kitab->id }}', 0)"
                                             class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform">
                                     @else
@@ -656,7 +656,7 @@
                                             @foreach($photos as $idx => $pPath)
                                                 <button type="button" wire:click="openGalleryModal('{{ $kitab->id }}', {{ $idx }})"
                                                     class="w-5 h-5 sm:w-7 sm:h-7 rounded overflow-hidden border border-white/40 hover:border-emerald-400 cursor-pointer">
-                                                    <img src="{{ asset('storage/' . $pPath) }}" class="w-full h-full object-cover">
+                                                    <img src="{{ route('koperasi.product-photo', ['path' => $pPath]) }}" class="w-full h-full object-cover">
                                                 </button>
                                             @endforeach
                                         </div>
@@ -2184,7 +2184,7 @@
                                 @if($photoUpload)
                                     <img src="{{ $photoUpload->temporaryUrl() }}" class="w-20 h-24 object-cover rounded-xl border border-emerald-400 shadow-xs">
                                 @elseif($existingPhotoPath)
-                                    <img src="{{ asset('storage/' . $existingPhotoPath) }}" class="w-20 h-24 object-cover rounded-xl border border-slate-300 shadow-xs">
+                                    <img src="{{ route('koperasi.product-photo', ['path' => $existingPhotoPath]) }}" class="w-20 h-24 object-cover rounded-xl border border-slate-300 shadow-xs">
                                 @else
                                     <div class="w-20 h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800 flex items-center justify-center text-2xl">📗</div>
                                 @endif
@@ -2201,7 +2201,7 @@
                                 @if($photoUpload2)
                                     <img src="{{ $photoUpload2->temporaryUrl() }}" class="w-20 h-24 object-cover rounded-xl border border-emerald-400 shadow-xs">
                                 @elseif($existingPhotoPath2)
-                                    <img src="{{ asset('storage/' . $existingPhotoPath2) }}" class="w-20 h-24 object-cover rounded-xl border border-slate-300 shadow-xs">
+                                    <img src="{{ route('koperasi.product-photo', ['path' => $existingPhotoPath2]) }}" class="w-20 h-24 object-cover rounded-xl border border-slate-300 shadow-xs">
                                 @else
                                     <div class="w-20 h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800 flex items-center justify-center text-2xl">📄</div>
                                 @endif
@@ -2218,7 +2218,7 @@
                                 @if($photoUpload3)
                                     <img src="{{ $photoUpload3->temporaryUrl() }}" class="w-20 h-24 object-cover rounded-xl border border-emerald-400 shadow-xs">
                                 @elseif($existingPhotoPath3)
-                                    <img src="{{ asset('storage/' . $existingPhotoPath3) }}" class="w-20 h-24 object-cover rounded-xl border border-slate-300 shadow-xs">
+                                    <img src="{{ route('koperasi.product-photo', ['path' => $existingPhotoPath3]) }}" class="w-20 h-24 object-cover rounded-xl border border-slate-300 shadow-xs">
                                 @else
                                     <div class="w-20 h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800 flex items-center justify-center text-2xl">📘</div>
                                 @endif
@@ -2270,7 +2270,7 @@
 
                 <div class="p-4 sm:p-5 space-y-4">
                     <div class="h-64 sm:h-80 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
-                        <img src="{{ asset('storage/' . ($galleryPhotos[$galleryActiveIndex] ?? $galleryPhotos[0])) }}"
+                        <img src="{{ route('koperasi.product-photo', ['path' => $galleryPhotos[$galleryActiveIndex] ?? $galleryPhotos[0]]) }}"
                             alt="{{ $galleryKitabName }}"
                             class="max-h-full max-w-full object-contain">
                     </div>
@@ -2280,7 +2280,7 @@
                             @foreach($galleryPhotos as $idx => $pPath)
                                 <button type="button" wire:click="setGalleryIndex({{ $idx }})"
                                     class="w-14 h-18 sm:w-16 sm:h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer {{ $galleryActiveIndex === $idx ? 'border-emerald-500 scale-105 shadow-md' : 'border-slate-200 dark:border-slate-700 opacity-60 hover:opacity-100' }}">
-                                    <img src="{{ asset('storage/' . $pPath) }}" class="w-full h-full object-cover">
+                                    <img src="{{ route('koperasi.product-photo', ['path' => $pPath]) }}" class="w-full h-full object-cover">
                                 </button>
                             @endforeach
                         </div>
@@ -3096,7 +3096,7 @@
                                             class="flex items-start gap-3 min-w-0 cursor-pointer">
                                             <div class="w-12 h-16 rounded-xl bg-slate-200 dark:bg-slate-800 border border-slate-300/60 dark:border-slate-700 overflow-hidden flex-shrink-0 flex items-center justify-center relative">
                                                 @if(!empty($pPhotos))
-                                                    <img src="{{ asset('storage/' . $pPhotos[0]) }}" alt="{{ $pKitab->name }}" class="w-full h-full object-cover">
+                                                    <img src="{{ route('koperasi.product-photo', ['path' => $pPhotos[0]]) }}" alt="{{ $pKitab->name }}" class="w-full h-full object-cover">
                                                 @else
                                                     <span class="text-base">📗</span>
                                                 @endif
