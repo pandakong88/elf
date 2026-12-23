@@ -33,6 +33,7 @@
                 <span>Bantuan WA Bendahara</span>
             </a>
         @endif
+        @include('livewire.wali-portal.partials.popup-announcement', ['showTrigger' => true])
     </div>
 
     <!-- ─── KARTU IDENTITAS SANTRI (RAMAH & JELAS) ─────────────────────────── -->

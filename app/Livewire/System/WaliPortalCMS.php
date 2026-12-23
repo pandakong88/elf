@@ -36,6 +36,11 @@ class WaliPortalCMS extends Component
 
     // General Announcement for Wali
     public string $wali_announcement = '';
+    public bool $wali_popup_announcement_enabled = false;
+    public string $wali_popup_announcement_title = 'Pemberitahuan Penting';
+    public string $wali_popup_announcement_message = '';
+    public string $wali_popup_announcement_start = '';
+    public string $wali_popup_announcement_end = '';
 
     // Info Jadwal Rekap Bendahara (Banner Biru)
     public string $wali_rekap_info   = '';
@@ -79,6 +84,11 @@ class WaliPortalCMS extends Component
 
         // Pengumuman
         $this->wali_announcement       = $contents['wali_announcement'] ?? 'Pembayaran tagihan santri dilakukan sebelum tanggal 10 setiap bulannya.';
+        $this->wali_popup_announcement_enabled = ($contents['wali_popup_announcement_enabled'] ?? '0') === '1';
+        $this->wali_popup_announcement_title = $contents['wali_popup_announcement_title'] ?? 'Pemberitahuan Penting';
+        $this->wali_popup_announcement_message = $contents['wali_popup_announcement_message'] ?? '';
+        $this->wali_popup_announcement_start = $contents['wali_popup_announcement_start'] ?? '';
+        $this->wali_popup_announcement_end = $contents['wali_popup_announcement_end'] ?? '';
 
         // Info Jadwal Rekap
         $this->wali_rekap_info         = $contents['wali_rekap_info'] ?? 'Data tagihan diperbarui oleh bendahara setiap Tanggal 1 dan 15 setiap bulannya. Jika Bapak/Ibu sudah melakukan transfer namun status tagihan belum berubah, mohon bersabar hingga tanggal pembaruan berikutnya.';
@@ -189,6 +199,11 @@ class WaliPortalCMS extends Component
             'wa_bendahara_putri_name' => 'required|string|max:100',
 
             'wali_announcement'       => 'nullable|string|max:500',
+            'wali_popup_announcement_enabled' => 'boolean',
+            'wali_popup_announcement_title' => $this->wali_popup_announcement_enabled ? 'required|string|max:150' : 'nullable|string|max:150',
+            'wali_popup_announcement_message' => $this->wali_popup_announcement_enabled ? 'required|string|max:2000' : 'nullable|string|max:2000',
+            'wali_popup_announcement_start' => 'nullable|date_format:Y-m-d',
+            'wali_popup_announcement_end' => 'nullable|date_format:Y-m-d|after_or_equal:wali_popup_announcement_start',
             'wali_rekap_info'         => 'nullable|string|max:800',
             'wali_bill_period_cutoff' => 'nullable|date_format:Y-m-d',
 
@@ -232,6 +247,11 @@ class WaliPortalCMS extends Component
             'wali_wa_putri_name'     => ['section' => 'wali_portal', 'title' => 'Nama Bendahara Putri', 'type' => 'text', 'value' => $this->wa_bendahara_putri_name],
 
             'wali_announcement'      => ['section' => 'wali_portal', 'title' => 'Pengumuman Portal Wali', 'type' => 'text', 'value' => $this->wali_announcement],
+            'wali_popup_announcement_enabled' => ['section' => 'wali_portal', 'title' => 'Aktifkan Popup Pengumuman Portal Wali', 'type' => 'boolean', 'value' => $this->wali_popup_announcement_enabled ? '1' : '0'],
+            'wali_popup_announcement_title' => ['section' => 'wali_portal', 'title' => 'Judul Popup Pengumuman Portal Wali', 'type' => 'text', 'value' => $this->wali_popup_announcement_title],
+            'wali_popup_announcement_message' => ['section' => 'wali_portal', 'title' => 'Isi Popup Pengumuman Portal Wali', 'type' => 'textarea', 'value' => $this->wali_popup_announcement_message],
+            'wali_popup_announcement_start' => ['section' => 'wali_portal', 'title' => 'Tanggal Mulai Popup Pengumuman Portal Wali', 'type' => 'date', 'value' => $this->wali_popup_announcement_start],
+            'wali_popup_announcement_end' => ['section' => 'wali_portal', 'title' => 'Tanggal Akhir Popup Pengumuman Portal Wali', 'type' => 'date', 'value' => $this->wali_popup_announcement_end],
             'wali_rekap_info'        => ['section' => 'wali_portal', 'title' => 'Info Jadwal Rekap Bendahara', 'type' => 'text', 'value' => $this->wali_rekap_info],
             'wali_future_bill_cutoff' => ['section' => 'wali_portal', 'title' => 'Batas Periode Tagihan Pondok dan Kas Komplek Portal Wali', 'type' => 'month', 'value' => $this->wali_bill_period_cutoff !== '' ? substr($this->wali_bill_period_cutoff, 0, 7) : ''],
         ];
