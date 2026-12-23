@@ -9,10 +9,12 @@ use App\Modules\Core\Models\LandingPageContent;
 use App\Modules\Kepengasuhan\Models\Dormitory;
 use App\Modules\Kepengasuhan\Models\Room;
 use App\Modules\Madrasah\Models\MadrasahKelas;
+use App\Livewire\WaliPortal\Concerns\ProvidesWaliPopupAnnouncement;
 
 class SantriSearch extends Component
 {
     use WithPagination;
+    use ProvidesWaliPopupAnnouncement;
 
     public string $searchName = '';
     public string $filterKomplek = '';
@@ -135,6 +137,7 @@ class SantriSearch extends Component
         ];
 
         $waliAnnouncement = $contents['wali_announcement'] ?? '';
+        $waliPopupAnnouncement = $this->getActiveWaliPopupAnnouncement($contents);
 
         return view('livewire.wali-portal.santri-search', [
             'dormitories'      => $dormitories,
@@ -146,6 +149,7 @@ class SantriSearch extends Component
             'putraData'        => $putraData,
             'putriData'        => $putriData,
             'waliAnnouncement' => $waliAnnouncement,
+            'waliPopupAnnouncement' => $waliPopupAnnouncement,
         ])->layout('layouts.wali-portal', ['title' => 'Cari Santri — Portal Wali']);
     }
 }

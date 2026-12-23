@@ -222,6 +222,55 @@
             </div>
         </div>
 
+        <!-- POPUP PENGUMUMAN PENTING PORTAL WALI -->
+        <div class="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 rounded-3xl p-6 shadow-sm space-y-5">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                </div>
+                <div class="flex-1">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900 dark:text-slate-100">Popup Pengumuman Penting</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">Popup tampil sekali per sesi browser saat wali membuka portal. Pengumuman yang sudah ditutup bisa dibuka lagi dari halaman tagihan.</p>
+                        </div>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" wire:model.defer="wali_popup_announcement_enabled" class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                            <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Aktifkan popup</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Judul pengumuman</label>
+                    <input type="text" wire:model.defer="wali_popup_announcement_title" maxlength="150" placeholder="Contoh: Informasi Pembayaran Syahriah"
+                           class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-amber-500">
+                    @error('wali_popup_announcement_title') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Isi pengumuman</label>
+                    <textarea wire:model.defer="wali_popup_announcement_message" rows="5" maxlength="2000" placeholder="Tuliskan informasi penting untuk wali santri..."
+                              class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-amber-500 resize-y"></textarea>
+                    @error('wali_popup_announcement_message') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Tampilkan mulai (opsional)</label>
+                    <input type="date" wire:model.defer="wali_popup_announcement_start"
+                           class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-amber-500">
+                    @error('wali_popup_announcement_start') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Tampilkan sampai (opsional)</label>
+                    <input type="date" wire:model.defer="wali_popup_announcement_end"
+                           class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-amber-500">
+                    @error('wali_popup_announcement_end') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
+                </div>
+                <p class="sm:col-span-2 text-[10px] text-slate-400">Kosongkan tanggal untuk menampilkan popup tanpa jadwal. Jika diaktifkan, judul dan isi wajib tersedia agar popup bisa muncul.</p>
+            </div>
+        </div>
+
         <!-- INFO JADWAL REKAP BENDAHARA -->
         <div class="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/50 rounded-3xl p-6 shadow-sm space-y-4">
             <div class="flex items-start gap-3">

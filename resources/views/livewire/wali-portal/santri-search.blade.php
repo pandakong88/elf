@@ -328,4 +328,6 @@
             </a>
         </div>
     </div>
+
+    @include('livewire.wali-portal.partials.popup-announcement', ['showTrigger' => false])
 </div>

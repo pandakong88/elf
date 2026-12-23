@@ -20,10 +20,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 use Carbon\CarbonImmutable;
+use App\Livewire\WaliPortal\Concerns\ProvidesWaliPopupAnnouncement;
 
 class DashboardTagihan extends Component
 {
     use WithFileUploads;
+    use ProvidesWaliPopupAnnouncement;
 
     public string $personId;
 
@@ -1133,6 +1135,7 @@ class DashboardTagihan extends Component
         ])->findOrFail($this->personId);
 
         $contents = LandingPageContent::all()->pluck('value', 'key')->toArray();
+        $waliPopupAnnouncement = $this->getActiveWaliPopupAnnouncement($contents);
         $isPutri = $this->isPutriSantri($santri);
 
         if ($isPutri) {
@@ -1544,6 +1547,7 @@ class DashboardTagihan extends Component
             'historyYears'            => $historyYears,
             'lastUpdatedLabel'        => $lastUpdatedLabel,
             'pendingTransferBillIds'  => $pendingTransferBillIds,
+            'waliPopupAnnouncement'   => $waliPopupAnnouncement,
         ])->layout('layouts.wali-portal', ['title' => 'Portal Wali — ' . $santri->name]);
     }
 }
