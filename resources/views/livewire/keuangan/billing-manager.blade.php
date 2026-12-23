@@ -1775,30 +1775,6 @@
                                 @endif
                             </div>
 
-                            {{-- Auto-FIFO dari Nominal Uang --}}
-                            <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
-                                <label class="block text-[10px] font-extrabold text-indigo-800 dark:text-indigo-300 uppercase tracking-wider">
-                                    ⚡ Alokasi Cepat dari Nominal (Auto-FIFO)
-                                </label>
-                                <div class="flex items-center gap-1.5">
-                                    <input type="number"
-                                           wire:model="cashierFifoBudget"
-                                           wire:keydown.enter.prevent="applyCashierFifoBudget"
-                                           placeholder="Misal: 150000"
-                                           min="1000"
-                                           step="1000"
-                                           class="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-slate-800 dark:text-slate-100 rounded-xl px-3 py-1.5 text-xs font-bold text-right focus:ring-2 focus:ring-indigo-500">
-                                    <button type="button"
-                                            wire:click="applyCashierFifoBudget"
-                                            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-extrabold shadow-xs transition-all shrink-0">
-                                        Alokasikan
-                                    </button>
-                                </div>
-                                <p class="text-[9px] text-indigo-700/80 dark:text-indigo-300/80 leading-snug">
-                                    Otomatis memilih tagihan paling tua (FIFO) hingga pas nominal uang yang diserahkan.
-                                </p>
-                            </div>
-
                             {{-- Total Terpilih --}}
                             <div>
                                 <div class="flex items-center justify-between mb-1">
@@ -1818,14 +1794,19 @@
                                 </div>
                             </div>
 
-                            {{-- Uang Diterima + Preview Alokasi Cicilan Real-Time --}}
+                            {{-- Nominal Pembayaran + Auto-FIFO --}}
                             <div>
                                 <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">Uang Diterima (Rp)</label>
                                 <input type="number"
-                                       wire:model.live.debounce.250ms="payAmount"
+                                       wire:model="payAmount"
                                        min="0"
                                        step="1000"
                                        class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 text-right font-black">
+                                <button type="button" wire:click="allocateCashierPaymentByFifo"
+                                        class="w-full mt-2 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-extrabold shadow-xs transition-all">
+                                    ⚡ Pilih Tagihan Otomatis (FIFO)
+                                </button>
+                                <p class="text-[9px] text-slate-400 mt-1">Nominal ini dipakai untuk pembayaran. Tombol FIFO memilih tagihan tertua sesuai jumlah uang yang diterima; atau centang tagihan secara manual.</p>
                                 @error('payAmount')
                                     <p class="text-[10px] text-rose-500 mt-1 font-semibold">⚠ {{ $message }}</p>
                                 @enderror
