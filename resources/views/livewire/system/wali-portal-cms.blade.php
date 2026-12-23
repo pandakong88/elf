@@ -188,6 +188,26 @@
             </div>
         </div>
 
+        <!-- BATAS PERIODE TAGIHAN PORTAL WALI -->
+        <div class="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/50 rounded-3xl p-6 shadow-sm space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-slate-100">Batas Periode Tagihan Portal Wali</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">Mengatur tagihan mendatang yang ditampilkan untuk Syahriah Pondok dan Kas Komplek. Periode yang dipilih tetap termasuk; tagihan setelahnya disembunyikan dari daftar dan pembayaran wali.</p>
+                </div>
+            </div>
+            <div class="max-w-xs">
+                <label for="wali_bill_period_cutoff" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Tampilkan tagihan sampai tanggal</label>
+                <input id="wali_bill_period_cutoff" type="date" wire:model.defer="wali_bill_period_cutoff"
+                       class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 font-bold focus:ring-2 focus:ring-emerald-500">
+                @error('wali_bill_period_cutoff') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
+                <span class="text-[10px] text-slate-400 mt-1.5 block">Pilih tanggal melalui kalender. Batas diterapkan sampai akhir bulan pada tanggal yang dipilih. Kosongkan untuk menampilkan semua periode mendatang.</span>
+            </div>
+        </div>
+
         <!-- PENGUMUMAN WALI SANTRI -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
             <h3 class="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
