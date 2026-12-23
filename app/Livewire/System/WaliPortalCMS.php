@@ -39,6 +39,7 @@ class WaliPortalCMS extends Component
 
     // Info Jadwal Rekap Bendahara (Banner Biru)
     public string $wali_rekap_info   = '';
+    public string $wali_bill_period_cutoff = '2027-03-01';
 
     // FAQ Items
     public array $faqItems = [];
@@ -81,6 +82,8 @@ class WaliPortalCMS extends Component
 
         // Info Jadwal Rekap
         $this->wali_rekap_info         = $contents['wali_rekap_info'] ?? 'Data tagihan diperbarui oleh bendahara setiap Tanggal 1 dan 15 setiap bulannya. Jika Bapak/Ibu sudah melakukan transfer namun status tagihan belum berubah, mohon bersabar hingga tanggal pembaruan berikutnya.';
+        $storedCutoff = $contents['wali_future_bill_cutoff'] ?? '2027-03';
+        $this->wali_bill_period_cutoff = $storedCutoff !== '' ? substr($storedCutoff, 0, 7) . '-01' : '';
 
         // FAQ Items
         $rawFaq = $contents['wali_faq_items'] ?? null;
@@ -187,6 +190,7 @@ class WaliPortalCMS extends Component
 
             'wali_announcement'       => 'nullable|string|max:500',
             'wali_rekap_info'         => 'nullable|string|max:800',
+            'wali_bill_period_cutoff' => 'nullable|date_format:Y-m-d',
 
             'faqItems'                => 'nullable|array',
             'faqItems.*.question'     => 'required|string|max:300',
@@ -229,6 +233,7 @@ class WaliPortalCMS extends Component
 
             'wali_announcement'      => ['section' => 'wali_portal', 'title' => 'Pengumuman Portal Wali', 'type' => 'text', 'value' => $this->wali_announcement],
             'wali_rekap_info'        => ['section' => 'wali_portal', 'title' => 'Info Jadwal Rekap Bendahara', 'type' => 'text', 'value' => $this->wali_rekap_info],
+            'wali_future_bill_cutoff' => ['section' => 'wali_portal', 'title' => 'Batas Periode Tagihan Pondok dan Kas Komplek Portal Wali', 'type' => 'month', 'value' => $this->wali_bill_period_cutoff !== '' ? substr($this->wali_bill_period_cutoff, 0, 7) : ''],
         ];
 
         foreach ($fields as $key => $data) {

@@ -19,6 +19,7 @@ use App\Services\WhatsAppService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
+use Carbon\CarbonImmutable;
 
 class DashboardTagihan extends Component
 {
@@ -188,6 +189,7 @@ class DashboardTagihan extends Component
         $now = now();
         $currentMonth = (int) $now->format('m');
         $currentYear  = (int) $now->format('Y');
+        $cutoff = $this->getPortalBillCutoff();
 
         $allBills = Bill::with('config')
             ->where('person_id', $this->personId)
@@ -216,6 +218,9 @@ class DashboardTagihan extends Component
             if ($status === 'past') {
                 $past->push($bill);
             } elseif ($status === 'future') {
+                if ($this->isBeyondPortalBillCutoff($bill, $cutoff)) {
+                    continue;
+                }
                 $future->push($bill);
             } else {
                 $current->push($bill);
@@ -288,6 +293,12 @@ class DashboardTagihan extends Component
             ->visibleToWali()
             ->find($billId);
         if (!$targetBill) {
+            return;
+        }
+
+        if ($this->isBeyondPortalBillCutoff($targetBill, $this->getPortalBillCutoff())) {
+            $this->selectedBillIds = array_values(array_diff(array_map('strval', $this->selectedBillIds), [(string) $billId]));
+            $this->fifoNotice = 'Tagihan ini belum tersedia untuk ditampilkan atau dibayar di Portal Wali.';
             return;
         }
 
@@ -468,6 +479,11 @@ class DashboardTagihan extends Component
 
             if ($bills->isEmpty()) {
                 throw new \Exception('Tagihan yang dipilih tidak ditemukan atau sudah lunas.');
+            }
+
+            $cutoff = $this->getPortalBillCutoff();
+            if ($bills->contains(fn (Bill $bill) => $this->isBeyondPortalBillCutoff($bill, $cutoff))) {
+                throw new \Exception('Salah satu tagihan yang dipilih sudah melewati batas periode Portal Wali.');
             }
 
             // 4. Susun Breakdown Tagihan
@@ -919,6 +935,39 @@ class DashboardTagihan extends Component
         }
     }
 
+    private function getPortalBillCutoff(): ?CarbonImmutable
+    {
+        $setting = LandingPageContent::where('key', 'wali_future_bill_cutoff')->first();
+        $value = $setting ? trim((string) $setting->value) : '2027-03';
+
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::createFromFormat('!Y-m', $value);
+        } catch (\Throwable) {
+            return CarbonImmutable::createFromFormat('!Y-m', '2027-03');
+        }
+    }
+
+    private function isBeyondPortalBillCutoff(Bill $bill, ?CarbonImmutable $cutoff): bool
+    {
+        if ($cutoff === null || !in_array($bill->bill_type, ['syahriah_pondok', 'kas_komplek'], true)) {
+            return false;
+        }
+
+        if (!in_array($bill->status, ['unpaid', 'partial'], true)) {
+            return false;
+        }
+
+        $year = (int) ($bill->period_year ?? $bill->due_date?->format('Y') ?? $bill->created_at?->format('Y'));
+        $month = (int) ($bill->period_month ?? $bill->due_date?->format('m') ?? $bill->created_at?->format('m'));
+
+        return $year > (int) $cutoff->format('Y')
+            || ($year === (int) $cutoff->format('Y') && $month > (int) $cutoff->format('m'));
+    }
+
     public function getBillDisplayName(Bill $bill): string
     {
         if ($bill->bill_type === 'pinjaman') {
@@ -967,6 +1016,13 @@ class DashboardTagihan extends Component
 
             if (empty($bills)) {
                 $this->paymentError       = 'Tagihan yang dipilih tidak ditemukan atau sudah lunas.';
+                $this->isProcessingPayment = false;
+                return;
+            }
+
+            $cutoff = $this->getPortalBillCutoff();
+            if (collect($bills)->contains(fn (Bill $bill) => $this->isBeyondPortalBillCutoff($bill, $cutoff))) {
+                $this->paymentError = 'Salah satu tagihan yang dipilih sudah melewati batas periode Portal Wali.';
                 $this->isProcessingPayment = false;
                 return;
             }
@@ -1025,6 +1081,13 @@ class DashboardTagihan extends Component
 
             if (empty($bills)) {
                 $this->paymentError       = 'Tagihan yang dipilih tidak ditemukan atau sudah lunas.';
+                $this->isProcessingPayment = false;
+                return;
+            }
+
+            $cutoff = $this->getPortalBillCutoff();
+            if (collect($bills)->contains(fn (Bill $bill) => $this->isBeyondPortalBillCutoff($bill, $cutoff))) {
+                $this->paymentError = 'Salah satu tagihan yang dipilih sudah melewati batas periode Portal Wali.';
                 $this->isProcessingPayment = false;
                 return;
             }
@@ -1138,6 +1201,7 @@ class DashboardTagihan extends Component
         $eventBills        = collect();
         $futureBills       = collect();
         $pastPaidBills     = collect();
+        $portalBillCutoff = $this->getPortalBillCutoff();
 
         foreach ($allBills as $bill) {
             $interval = $bill->config?->interval;
@@ -1163,6 +1227,9 @@ class DashboardTagihan extends Component
             } elseif ($status === 'current') {
                 $currentMonthBills->push($bill);
             } elseif ($status === 'future') {
+                if ($this->isBeyondPortalBillCutoff($bill, $portalBillCutoff)) {
+                    continue;
+                }
                 $futureBills->push($bill);
             }
         }
